@@ -23,7 +23,11 @@ package store
 //	     **Save は触らない**（取り直しで親を保存し直しても子との繋がりが消えない）
 //	7: 指摘（game_flags）を追加。人や利用側（ikkyoku）が「この手が違う」と外から付ける印。
 //	   本文から計算し直すエラーの印（error_move）とは別に持ち、**Save は触らない**
-const schemaVersion = 7
+//	8: 人が書く欄を広げる。直した先手・後手・場所・開始日時（black_edited / white_edited /
+//	   place_edited / started_at_edited）。v5 の event_edited と同じく取得した値は書き換えず、
+//	   **Save は触らない**。一覧の並びと日付の範囲検索は直した日時が勝つ（shownAtExpr の式の索引）。
+//	   直した 3 つの文字列は検索の索引にも含める
+const schemaVersion = 8
 
 // schemaSQL は最新スキーマ。マイグレーションでも同じものを使う。
 const schemaSQL = gamesSchemaSQL + gamesFTSSchemaSQL + watchesSchemaSQL + gameFlagsSchemaSQL
@@ -51,6 +55,13 @@ CREATE TABLE IF NOT EXISTS games (
     -- 「直してあること」が判らなくなるため。
     event_edited TEXT NOT NULL DEFAULT '',
     note         TEXT NOT NULL DEFAULT '',
+    -- v8: 直した先手・後手・場所・開始日時(空・0 = 直していない)。event_edited と同じ理由で
+    -- 取得した値の列とは分けて持ち、Save は触らない。started_at_edited は started_at と同じ
+    -- UTC epoch 秒(0 は「直していない」なので、取得した日時を「無し」に直すことはできない)。
+    black_edited      TEXT NOT NULL DEFAULT '',
+    white_edited      TEXT NOT NULL DEFAULT '',
+    place_edited      TEXT NOT NULL DEFAULT '',
+    started_at_edited INTEGER NOT NULL DEFAULT 0,
     -- エラーの印(v6)。本文から呼び出し側が計算して Save が書く(画面の値は使わない)。
     -- error_move は盤に当てられない最初の手(1 始まり。0 = エラー無し)、error はその理由。
     error_move  INTEGER NOT NULL DEFAULT 0,
@@ -67,8 +78,8 @@ CREATE TABLE IF NOT EXISTS games (
 
 -- 同じ棋譜を取り直しても重複させない。
 CREATE UNIQUE INDEX IF NOT EXISTS idx_games_source ON games(source, source_id);
--- 一覧の既定の並び順。
-CREATE INDEX IF NOT EXISTS idx_games_started_at ON games(started_at DESC);
+-- 一覧の既定の並び順(v8 から直した日時が勝つ式。shownAtIndexSQL)。
+` + shownAtIndexSQL + `
 -- 対局者の完全一致（部分一致は FTS 側）。
 CREATE INDEX IF NOT EXISTS idx_games_black ON games(black);
 CREATE INDEX IF NOT EXISTS idx_games_white ON games(white);
@@ -89,6 +100,19 @@ CREATE TABLE IF NOT EXISTS game_kifu (
 );
 `
 
+// shownAtColumn は**画面に出す開始日時**(直した日時があればそれ、無ければ取得した日時)の式。
+//
+// ⚠️ **一覧の並び・日付の範囲検索・式の索引で同じ式を使うこと**(shownAtExpr)。SQLite の式の索引は
+// クエリの式が索引の式と同じ形のときだけ使われるので、書き方を変えると黙って全件走査になる
+// (`search_test.go` の `TestShownAtUsesIndex`)。
+const shownAtColumn = `CASE WHEN started_at_edited <> 0 THEN started_at_edited ELSE started_at END`
+
+// shownAtExpr はクエリ側(games g)の同じ式。
+const shownAtExpr = `(CASE WHEN g.started_at_edited <> 0 THEN g.started_at_edited ELSE g.started_at END)`
+
+// shownAtIndexSQL は一覧の並び順の式の索引(v8。それまでは started_at の素の索引)。
+const shownAtIndexSQL = `CREATE INDEX IF NOT EXISTS idx_games_shown_at ON games((` + shownAtColumn + `) DESC);`
+
 // gamesFTSSchemaSQL は games の部分一致検索の索引と、同期トリガ 3 つ。
 //
 // v4 → v5 の移行で作り直すので gamesSchemaSQL から分けてある(rebuildGamesFTSSQL)。
@@ -97,27 +121,28 @@ const gamesFTSSchemaSQL = `
 -- （CJK の連続を1トークンにするため前方一致しか効かない）ので trigram を使う。
 -- content= の外部コンテンツ方式にして本文を二重に持たない。
 -- 外部コンテンツ方式は列名で games を読むので、列名は games と一致させること。
--- 対局名は取得した値(event)と直した値(event_edited)の両方を引く。
+-- 対局名・対局者・場所は取得した値と直した値(*_edited)の両方を引く。
+-- ⚠️ 列を変えたら store.go の whereClause の LIKE 側も揃える。
 CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
-    event, event_edited, black, white, place, note,
+    event, event_edited, black, white, place, note, black_edited, white_edited, place_edited,
     content='games', content_rowid='rowid', tokenize='trigram'
 );
 
 CREATE TRIGGER IF NOT EXISTS games_fts_ai AFTER INSERT ON games BEGIN
-    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note)
-    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note);
+    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note, black_edited, white_edited, place_edited)
+    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note, new.black_edited, new.white_edited, new.place_edited);
 END;
 
 CREATE TRIGGER IF NOT EXISTS games_fts_ad AFTER DELETE ON games BEGIN
-    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note)
-    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note);
+    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note, black_edited, white_edited, place_edited)
+    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note, old.black_edited, old.white_edited, old.place_edited);
 END;
 
 CREATE TRIGGER IF NOT EXISTS games_fts_au AFTER UPDATE ON games BEGIN
-    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note)
-    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note);
-    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note)
-    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note);
+    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note, black_edited, white_edited, place_edited)
+    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note, old.black_edited, old.white_edited, old.place_edited);
+    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note, black_edited, white_edited, place_edited)
+    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note, new.black_edited, new.white_edited, new.place_edited);
 END;
 `
 
@@ -208,7 +233,7 @@ var v5Columns = []struct{ name, ddl string }{
 	{"note", `ALTER TABLE games ADD COLUMN note TEXT NOT NULL DEFAULT ''`},
 }
 
-// dropGamesFTSSQL は v4 までの FTS とトリガを捨てる(列が 4 つで、event_edited / note を持たない)。
+// dropGamesFTSSQL は古い FTS とトリガを捨てる(作り直す前。v4 までは列が 4 つ、v7 までは直した対局者・場所を持たない)。
 const dropGamesFTSSQL = `
 DROP TRIGGER IF EXISTS games_fts_ai;
 DROP TRIGGER IF EXISTS games_fts_ad;
@@ -228,6 +253,19 @@ var v6Columns = []struct{ name, ddl string }{
 }
 
 const v6IndexSQL = `CREATE INDEX IF NOT EXISTS idx_games_parent ON games(parent_id);`
+
+// v7 → v8: 人が書く欄を広げる(直した先手・後手・場所・開始日時)。v5 の列と一緒に
+// migrateEditedColumns が足し、FTS を作り直す。並びの索引は式の索引に替える。
+var v8Columns = []struct{ name, ddl string }{
+	{"black_edited", `ALTER TABLE games ADD COLUMN black_edited TEXT NOT NULL DEFAULT ''`},
+	{"white_edited", `ALTER TABLE games ADD COLUMN white_edited TEXT NOT NULL DEFAULT ''`},
+	{"place_edited", `ALTER TABLE games ADD COLUMN place_edited TEXT NOT NULL DEFAULT ''`},
+	{"started_at_edited", `ALTER TABLE games ADD COLUMN started_at_edited INTEGER NOT NULL DEFAULT 0`},
+}
+
+// v8IndexSQL は並びの索引を式の索引に替える(素の started_at の索引はもう使われない)。
+const v8IndexSQL = `DROP INDEX IF EXISTS idx_games_started_at;
+` + shownAtIndexSQL
 
 // gameFlagsSchemaSQL は指摘（v7）。人や利用側が棋譜に外から付ける「この手が違う」の印。
 //

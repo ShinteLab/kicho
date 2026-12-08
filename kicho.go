@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/ShinteLab/kicho/httpapi"
 	"github.com/ShinteLab/kicho/scrape"
@@ -92,21 +93,35 @@ func (l *Library) Delete(ctx context.Context, id string) error {
 
 // Annotation は保存済みの棋譜に人が書く欄。
 //
-// 中継などの外部サービス由来の棋譜は対局名が欠けていることがあり、それを人が埋める。
-// ⚠️ **取得した値（Record.Event）は書き換えない。** 直した値は別の列に持つ
-// （`store.Record.EventEdited`）。取り直して保存しても消えず、httpapi は取得した値のまま配る。
+// 中継などの外部サービス由来の棋譜は対局名・対局者・日付が欠けていたり誤っていたりすることがあり、
+// それを人が埋める・直す（v8 で対局名だけから 5 項目に広げた）。
+// ⚠️ **取得した値（Record.Event / Black / White / Place / StartedAt）は書き換えない。** 直した値は
+// 別の列に持つ（`store.Record.EventEdited` など）。取り直して保存しても消えず、httpapi は
+// 取得した値のまま配る。⚠️ **手合割・手数・終局は直せない**（本文の指し手から決まるので、
+// ここだけ直すと本文と食い違う。手合割が違うのは本文の誤記で、訂正版の扱い）。
+//
+// ⚠️ **全部の欄をまとめて書く**（部分的に書く口ではない）。空・ゼロ値の欄は「直していない」に
+// 戻るので、変えない欄も今の値を入れて渡すこと。
 type Annotation struct {
 	// EventEdited は直した対局名。空なら「直していない」（取得した値を使う）。
 	EventEdited string
+	// BlackEdited / WhiteEdited / PlaceEdited は直した先手・後手・場所。空なら直していない。
+	BlackEdited string
+	WhiteEdited string
+	PlaceEdited string
+	// StartedAtEdited は直した開始日時。ゼロ値なら直していない。
+	// ⚠️ **取得した日時を「無し」に直すことはできない**（ゼロ値が「直していない」のため）。
+	StartedAtEdited time.Time
 	// Note は備考。
 	Note string
 }
 
-// Annotate は保存済みの棋譜に、直した対局名と備考を書く。無ければ store.ErrNotFound。
+// Annotate は保存済みの棋譜に、直した対局名・先手・後手・場所・開始日時と備考を書く。
+// 無ければ store.ErrNotFound。
 //
-// どちらも前後の空白を落とす。**直した対局名が取得した値と同じなら空（直していない）
-// として保存する** —— 同じ値を「直した」扱いで持つと、あとで取り直して対局名が
-// 変わったときに古い値で隠してしまう。空を渡せば直したのを取り消せる。
+// 文字列は前後の空白を落とす。**直した値が取得した値と同じなら空（直していない）
+// として保存する**（日時は秒で比べる） —— 同じ値を「直した」扱いで持つと、あとで取り直して
+// 取得した値が変わったときに古い値で隠してしまう。空を渡せば直したのを取り消せる。
 //
 // 返すのは書いたあとの棋譜（KIF 本文つき）。棋譜本文には触らない（原本を保持する）。
 func (l *Library) Annotate(ctx context.Context, id string, a Annotation) (store.Record, error) {
@@ -114,14 +129,31 @@ func (l *Library) Annotate(ctx context.Context, id string, a Annotation) (store.
 	if err != nil {
 		return store.Record{}, err
 	}
-	event := strings.TrimSpace(a.EventEdited)
-	if event == strings.TrimSpace(cur.Event) {
-		event = ""
+	at := a.StartedAtEdited
+	if !at.IsZero() && at.Unix() == cur.StartedAt.Unix() && !cur.StartedAt.IsZero() {
+		at = time.Time{}
 	}
-	if err := l.store.Annotate(ctx, id, event, strings.TrimSpace(a.Note)); err != nil {
+	e := store.Edits{
+		Event:     editedText(a.EventEdited, cur.Event),
+		Black:     editedText(a.BlackEdited, cur.Black),
+		White:     editedText(a.WhiteEdited, cur.White),
+		Place:     editedText(a.PlaceEdited, cur.Place),
+		StartedAt: at,
+		Note:      strings.TrimSpace(a.Note),
+	}
+	if err := l.store.Annotate(ctx, id, e); err != nil {
 		return store.Record{}, err
 	}
 	return l.store.Get(ctx, id)
+}
+
+// editedText は直した文字列を整える（前後の空白を落とし、取得した値と同じなら空）。
+func editedText(edited, fetched string) string {
+	v := strings.TrimSpace(edited)
+	if v == strings.TrimSpace(fetched) {
+		return ""
+	}
+	return v
 }
 
 // MaxSearchRows は Search が1回に返す上限。

@@ -203,7 +203,7 @@ func TestMigrateV5ToV6(t *testing.T) {
             game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
             format TEXT NOT NULL DEFAULT 'kif', encoding TEXT NOT NULL DEFAULT 'utf-8',
             body TEXT NOT NULL);
-    ` + gamesFTSSchemaSQL + watchesSchemaSQL + `
+    ` + gamesFTSSchemaV5SQL + watchesSchemaSQL + `
         INSERT INTO games (id, source, source_id, event, black, white, moves,
                            created_at, updated_at, note)
         VALUES ('v5-id', 'yomiuri', 'abc', '第39期竜王戦決勝トーナメント',
@@ -263,3 +263,27 @@ func TestMigrateV5ToV6(t *testing.T) {
 	}
 	s2.Close()
 }
+
+// gamesFTSSchemaV5SQL は v5〜v7 の FTS とトリガ（直した対局者・場所を持たない）。古い版の DB を
+// 組み立てるテストのためのもの。⚠️ **最新の gamesFTSSchemaSQL を使わないこと** —— 最新は
+// v8 の列（black_edited など）を読むので、v5 の games に張るとトリガが落ちる。
+const gamesFTSSchemaV5SQL = `
+CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
+    event, event_edited, black, white, place, note,
+    content='games', content_rowid='rowid', tokenize='trigram'
+);
+CREATE TRIGGER IF NOT EXISTS games_fts_ai AFTER INSERT ON games BEGIN
+    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note)
+    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note);
+END;
+CREATE TRIGGER IF NOT EXISTS games_fts_ad AFTER DELETE ON games BEGIN
+    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note)
+    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note);
+END;
+CREATE TRIGGER IF NOT EXISTS games_fts_au AFTER UPDATE ON games BEGIN
+    INSERT INTO games_fts(games_fts, rowid, event, event_edited, black, white, place, note)
+    VALUES ('delete', old.rowid, old.event, old.event_edited, old.black, old.white, old.place, old.note);
+    INSERT INTO games_fts(rowid, event, event_edited, black, white, place, note)
+    VALUES (new.rowid, new.event, new.event_edited, new.black, new.white, new.place, new.note);
+END;
+`
