@@ -308,7 +308,7 @@ func TestSearchFindsAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Annotate(ctx, rec.ID, "名人戦挑戦者決定戦", "千日手指し直し局"); err != nil {
+	if err := s.Annotate(ctx, rec.ID, Edits{Event: "名人戦挑戦者決定戦", Note: "千日手指し直し局"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -341,7 +341,7 @@ func TestSearchFindsAnnotations(t *testing.T) {
 	}
 
 	// 直したのを取り消したら、直した値では当たらなくなること（トリガが古い値を消す）。
-	if err := s.Annotate(ctx, rec.ID, "", ""); err != nil {
+	if err := s.Annotate(ctx, rec.ID, Edits{Event: "", Note: ""}); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"挑戦者決定", "指し直し", "名人", "千日"} {

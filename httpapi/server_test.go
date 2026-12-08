@@ -552,3 +552,37 @@ func TestConfigDefaults(t *testing.T) {
 		t.Errorf("addr() = %q", got)
 	}
 }
+
+// 外部ツールへの一覧は**取得した値のまま**配ること（人が直した対局者・日付は ikkyoku / kicho の
+// 画面の中だけの話。配る値を差し替えると、外部ツールから見て原本と食い違う）。
+func TestListEndpointServesFetchedValues(t *testing.T) {
+	_, st, base := newTestServer(t, &fakeFetcher{game: sampleFetchedGame()})
+	ctx := context.Background()
+	at := time.Date(2024, 10, 19, 0, 0, 0, 0, time.UTC)
+	rec, err := st.Save(ctx, store.Game{
+		Source: store.SourceYomiuri, SourceID: "abc", Event: "保存済み棋戦",
+		Black: "先手 太郎", White: "後手 次郎", StartedAt: at, Body: "手合割：平手\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Annotate(ctx, rec.ID, store.Edits{Event: "直した棋戦", Black: "直した先手", White: "直した後手",
+		StartedAt: at.AddDate(0, 0, 1)}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, body := get(t, base+"/kifu")
+	var list []struct {
+		Event     string `json:"event"`
+		Black     string `json:"black"`
+		White     string `json:"white"`
+		StartedAt string `json:"startedAt"`
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		t.Fatalf("decode: %v (body=%s)", err, body)
+	}
+	if len(list) != 1 || list[0].Event != "保存済み棋戦" || list[0].Black != "先手 太郎" ||
+		list[0].White != "後手 次郎" || list[0].StartedAt != at.Format(time.RFC3339) {
+		t.Errorf("配った値 = %+v, want 取得した値", list)
+	}
+}
