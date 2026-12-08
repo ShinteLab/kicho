@@ -140,7 +140,7 @@ func (f *Fetcher) Refresh(ctx context.Context, source, sourceID string) (Fetched
 	case store.SourceURL:
 		return f.fetchURL(ctx, sourceID)
 	default:
-		// paste と derived は取得元が無いので取り直せない（`refetchable`）。
+		// paste・derived・own は取得元が無いので取り直せない（`refetchable`）。
 		return Fetched{}, fmt.Errorf("%w: %s", ErrUnsupportedSource, source)
 	}
 }

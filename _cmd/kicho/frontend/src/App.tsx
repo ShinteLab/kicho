@@ -43,6 +43,7 @@ const SOURCE_LABELS: Record<string, string> = {
   shogidb2: "将棋DB2",
   fuwalete: "ふわりと将棋",
   derived: "派生",
+  own: "自作",
 };
 
 /** 派生棋譜（子）の親との関係の表示名。 */

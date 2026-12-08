@@ -283,8 +283,8 @@ func RefetchableURL(source, sourceURL string) string {
 	return sourceURL
 }
 
-// refetchable は取り直せる取得元かを返す。**取得元が無い paste と derived だけが取り直せない。**
+// refetchable は取り直せる取得元かを返す。**取得元が無い paste・derived・own だけが取り直せない。**
 // ⚠️ `RefetchableURL` と `Library.Watch` はここで揃えている（片方だけ変えないこと）。
 func refetchable(source string) bool {
-	return source != store.SourcePaste && source != store.SourceDerived
+	return source != store.SourcePaste && source != store.SourceDerived && source != store.SourceOwn
 }
