@@ -650,7 +650,7 @@ func TestAnnotateSurvivesResave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Annotate(ctx, rec.ID, "直した棋戦名", "封じ手は２五歩"); err != nil {
+	if err := s.Annotate(ctx, rec.ID, Edits{Event: "直した棋戦名", Note: "封じ手は２五歩"}); err != nil {
 		t.Fatalf("Annotate: %v", err)
 	}
 
@@ -709,10 +709,10 @@ func TestAnnotateClearsAndKeepsFetchedValues(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.Annotate(ctx, rec.ID, "直した棋戦名", "備考"); err != nil {
+	if err := s.Annotate(ctx, rec.ID, Edits{Event: "直した棋戦名", Note: "備考"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Annotate(ctx, rec.ID, "", ""); err != nil {
+	if err := s.Annotate(ctx, rec.ID, Edits{Event: "", Note: ""}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -737,7 +737,7 @@ func TestAnnotateClearsAndKeepsFetchedValues(t *testing.T) {
 
 func TestAnnotateMissing(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.Annotate(context.Background(), "no-such-id", "x", ""); !errors.Is(err, ErrNotFound) {
+	if err := s.Annotate(context.Background(), "no-such-id", Edits{Event: "x", Note: ""}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -840,7 +840,7 @@ func TestMigrateV4ToV5(t *testing.T) {
 	}
 
 	// 移行後は直した対局名・備考でも引け、トリガが 6 列で効いていること。
-	if err := s.Annotate(ctx, "v4-id", "名人戦挑戦者決定戦", "千日手指し直し局"); err != nil {
+	if err := s.Annotate(ctx, "v4-id", Edits{Event: "名人戦挑戦者決定戦", Note: "千日手指し直し局"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{"挑戦者決定", "指し直し", "決勝トーナメント"} {

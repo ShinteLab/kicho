@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ShinteLab/kicho/scrape"
 	"github.com/ShinteLab/kicho/store"
@@ -124,6 +125,49 @@ func TestAnnotateDropsEditEqualToFetched(t *testing.T) {
 
 	if _, err := lib.Annotate(ctx, "no-such-id", Annotation{EventEdited: "x"}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("err = %v, want store.ErrNotFound", err)
+	}
+}
+
+// 直した先手・後手・場所・開始日時（v8）も、取得した値と同じなら直していない扱いに戻すこと。
+// 日時は秒で比べる（画面から来る値はタイムゾーンが違うことがある）。取得した値は書き換えない。
+func TestAnnotateAllHeaders(t *testing.T) {
+	lib := newTestLibrary(t)
+	ctx := context.Background()
+	fetchedAt := time.Date(2024, 10, 19, 0, 0, 0, 0, time.UTC)
+	rec, err := lib.Save(ctx, Fetched{
+		Source: store.SourceURL, SourceID: "b", Event: "テスト棋戦", Black: "先手 太郎", White: "後手 次郎",
+		Place: "テスト会館", StartedAt: fetchedAt, KIF: importSample,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 取得した値と同じ（空白・タイムゾーン違い）なら直していない。
+	jst := time.FixedZone("JST", 9*60*60)
+	got, err := lib.Annotate(ctx, rec.ID, Annotation{BlackEdited: " 先手 太郎 ", WhiteEdited: "後手 次郎",
+		PlaceEdited: "テスト会館", StartedAtEdited: fetchedAt.In(jst)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IsEdited() {
+		t.Errorf("取得した値と同じなのに直した扱い: %+v", got)
+	}
+
+	at := time.Date(2024, 10, 20, 9, 0, 0, 0, jst)
+	got, err = lib.Annotate(ctx, rec.ID, Annotation{BlackEdited: " 直した先手 ", WhiteEdited: "直した後手",
+		PlaceEdited: "直した場所", StartedAtEdited: at, Note: "備考"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BlackEdited != "直した先手" || got.WhiteEdited != "直した後手" || got.PlaceEdited != "直した場所" ||
+		!got.StartedAtEdited.Equal(at) || got.Note != "備考" {
+		t.Errorf("直した値 = %+v", got)
+	}
+	if got.Black != "先手 太郎" || got.White != "後手 次郎" || got.Place != "テスト会館" || !got.StartedAt.Equal(fetchedAt) {
+		t.Errorf("取得した値が書き換わった: %q %q %q %v", got.Black, got.White, got.Place, got.StartedAt)
+	}
+	if got.Body != importSample {
+		t.Error("Body が原本と違う")
 	}
 }
 

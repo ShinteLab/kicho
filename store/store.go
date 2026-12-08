@@ -118,6 +118,15 @@ type Record struct {
 	EventEdited string
 	// Note は備考。
 	Note string
+	// BlackEdited / WhiteEdited / PlaceEdited は人が直した先手・後手・場所（v8）。空なら直していない。
+	// StartedAtEdited は人が直した開始日時（ゼロ値なら直していない）。
+	// ⚠️ **取得した値(Black / White / Place / StartedAt)は書き換えない。** 表示・並び・日付の
+	// 範囲検索は直した値が勝つ(DisplayBlack など。並びと範囲検索は shownAtExpr)。
+	// httpapi(外部ツールへの配信)は取得した値のまま配る。
+	BlackEdited     string
+	WhiteEdited     string
+	PlaceEdited     string
+	StartedAtEdited time.Time
 
 	// BodyDigest は本文の sha256(16 進)。Save / SaveDerived が本文から計算する。
 	BodyDigest string
@@ -167,6 +176,41 @@ func (r Record) DisplayEvent() string {
 
 // EventIsEdited は対局名を人が直してあるかどうかを返す。
 func (r Record) EventIsEdited() bool { return r.EventEdited != "" }
+
+// DisplayBlack は画面に出す先手を返す(直した値があればそれ、無ければ取得した値)。
+func (r Record) DisplayBlack() string { return shown(r.BlackEdited, r.Black) }
+
+// DisplayWhite は画面に出す後手を返す。
+func (r Record) DisplayWhite() string { return shown(r.WhiteEdited, r.White) }
+
+// DisplayPlace は画面に出す対局場所を返す。
+func (r Record) DisplayPlace() string { return shown(r.PlaceEdited, r.Place) }
+
+// DisplayStartedAt は画面に出す開始日時を返す(直した日時があればそれ。一覧の並びと同じ規則)。
+func (r Record) DisplayStartedAt() time.Time {
+	if !r.StartedAtEdited.IsZero() {
+		return r.StartedAtEdited
+	}
+	return r.StartedAt
+}
+
+// BlackIsEdited / WhiteIsEdited / PlaceIsEdited / StartedAtIsEdited はその欄を人が直してあるか。
+func (r Record) BlackIsEdited() bool     { return r.BlackEdited != "" }
+func (r Record) WhiteIsEdited() bool     { return r.WhiteEdited != "" }
+func (r Record) PlaceIsEdited() bool     { return r.PlaceEdited != "" }
+func (r Record) StartedAtIsEdited() bool { return !r.StartedAtEdited.IsZero() }
+
+// IsEdited は人が直した欄（対局名・先手・後手・場所・開始日時）が 1 つでもあるか。備考は数えない。
+func (r Record) IsEdited() bool {
+	return r.EventIsEdited() || r.BlackIsEdited() || r.WhiteIsEdited() || r.PlaceIsEdited() || r.StartedAtIsEdited()
+}
+
+func shown(edited, fetched string) string {
+	if edited != "" {
+		return edited
+	}
+	return fetched
+}
 
 // Store は棋譜データベース。
 type Store struct {
@@ -446,6 +490,7 @@ func (s *Store) Children(ctx context.Context, id string) ([]Record, error) {
 const metaColumns = `g.id, g.source, g.source_id, g.source_url, g.event, g.handicap, g.place,
                      g.black, g.white, g.started_at, g.end_mark, g.moves,
                      g.created_at, g.updated_at, g.event_edited, g.note,
+                     g.black_edited, g.white_edited, g.place_edited, g.started_at_edited,
                      g.error_move, g.error, g.body_digest,
                      g.parent_id, g.relation, g.parent_digest,
                      p.id IS NOT NULL, COALESCE(p.body_digest, ''),
@@ -479,12 +524,13 @@ func scanFull(sc scanner) (Record, error) { return scanRecord(sc, true) }
 // scanRecord は metaColumns(withBody なら withKifu)の 1 行を読む。
 func scanRecord(sc scanner, withBody bool) (Record, error) {
 	var r Record
-	var startedAt, createdAt, updatedAt int64
+	var startedAt, createdAt, updatedAt, startedAtEdited int64
 	var parentExists bool
 	var parentBodyDigest string
 	dest := []any{&r.ID, &r.Source, &r.SourceID, &r.SourceURL, &r.Event, &r.Handicap, &r.Place,
 		&r.Black, &r.White, &startedAt, &r.EndMark, &r.Moves,
 		&createdAt, &updatedAt, &r.EventEdited, &r.Note,
+		&r.BlackEdited, &r.WhiteEdited, &r.PlaceEdited, &startedAtEdited,
 		&r.ErrorMove, &r.Error, &r.BodyDigest,
 		&r.ParentID, &r.Relation, &r.ParentDigest,
 		&parentExists, &parentBodyDigest, &r.Children,
@@ -496,6 +542,7 @@ func scanRecord(sc scanner, withBody bool) (Record, error) {
 		return Record{}, err
 	}
 	r.StartedAt = fromEpoch(startedAt)
+	r.StartedAtEdited = fromEpoch(startedAtEdited)
 	r.CreatedAt = fromEpoch(createdAt)
 	r.UpdatedAt = fromEpoch(updatedAt)
 	r.ParentMissing = r.ParentID != "" && !parentExists
@@ -532,7 +579,9 @@ func (s *Store) FindBySource(ctx context.Context, source, sourceID string) (Reco
 	return r, nil
 }
 
-const orderNewestFirst = ` ORDER BY g.started_at DESC, g.created_at DESC`
+// orderNewestFirst は一覧の並び（開始日時の新しい順。**直した日時が勝つ**。v8）。
+// ⚠️ **式は shownAtExpr のまま使うこと**（式の索引 idx_games_shown_at に当たる形）。
+const orderNewestFirst = ` ORDER BY ` + shownAtExpr + ` DESC, g.created_at DESC`
 
 // List は保存済みの棋譜を新しい順に返す(KIF 本文つき)。
 // 一覧表示だけなら ListSummary / Search を使う。
@@ -580,16 +629,31 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// Annotate は人が書く欄(直した対局名と備考)を書き換える。無ければ ErrNotFound。
+// Edits は人が書く欄の中身（Annotate で書く）。
 //
-// eventEdited を空にすると「直していない」に戻る。前後の空白を落とす・
-// 取得した値と同じなら空にする、といった整えは呼び出し側(kicho.Library.Annotate)の役目。
+// ⚠️ **全部の欄をまとめて書く**（部分的に書く口ではない）。ゼロ値の欄は「直していない」
+// （日時はゼロ値・文字列は空）として書かれるので、変えない欄も今の値を入れて渡すこと。
+// 前後の空白を落とす・取得した値と同じなら空にする、といった整えは呼び出し側
+// (kicho.Library.Annotate)の役目。
+type Edits struct {
+	Event     string
+	Black     string
+	White     string
+	Place     string
+	StartedAt time.Time
+	Note      string
+}
+
+// Annotate は人が書く欄(直した対局名・先手・後手・場所・開始日時と備考)を書き換える。
+// 無ければ ErrNotFound。
 //
-// ⚠️ **event(取得した値)と updated_at は変えない。** updated_at は取得・保存の
-// 時刻であって、人が書いた時刻ではない。
-func (s *Store) Annotate(ctx context.Context, id, eventEdited, note string) error {
+// ⚠️ **取得した値(event / black / white / place / started_at)と updated_at は変えない。**
+// updated_at は取得・保存の時刻であって、人が書いた時刻ではない。
+func (s *Store) Annotate(ctx context.Context, id string, e Edits) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE games SET event_edited = ?, note = ? WHERE id = ?`, eventEdited, note, id)
+		`UPDATE games SET event_edited = ?, black_edited = ?, white_edited = ?, place_edited = ?,
+		        started_at_edited = ?, note = ? WHERE id = ?`,
+		e.Event, e.Black, e.White, e.Place, toEpoch(e.StartedAt), e.Note, id)
 	if err != nil {
 		return fmt.Errorf("annotate game: %w", err)
 	}
@@ -671,17 +735,19 @@ func whereClause(q Query) (sql string, args []any) {
 			where = append(where,
 				`(g.event LIKE ? ESCAPE '\' OR g.event_edited LIKE ? ESCAPE '\'
 				  OR g.black LIKE ? ESCAPE '\' OR g.white LIKE ? ESCAPE '\'
-				  OR g.place LIKE ? ESCAPE '\' OR g.note LIKE ? ESCAPE '\')`)
-			args = append(args, like, like, like, like, like, like)
+				  OR g.place LIKE ? ESCAPE '\' OR g.note LIKE ? ESCAPE '\'
+				  OR g.black_edited LIKE ? ESCAPE '\' OR g.white_edited LIKE ? ESCAPE '\'
+				  OR g.place_edited LIKE ? ESCAPE '\')`)
+			args = append(args, like, like, like, like, like, like, like, like, like)
 		}
 	}
 
 	if !q.From.IsZero() {
-		where = append(where, `g.started_at >= ?`)
+		where = append(where, shownAtExpr+` >= ?`)
 		args = append(args, toEpoch(q.From))
 	}
 	if !q.To.IsZero() {
-		where = append(where, `g.started_at <= ?`)
+		where = append(where, shownAtExpr+` <= ?`)
 		args = append(args, toEpoch(q.To))
 	}
 	if q.FinishedOnly {

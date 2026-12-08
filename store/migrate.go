@@ -85,14 +85,16 @@ func migrate(db *sql.DB) error {
 		}
 	}
 
-	// v4 → v5: 人が書く欄（直した対局名・備考）を足し、検索の索引に含める。
-	// 列が揃っていても FTS が古い（4 列の）ままなら作り直す。
+	// v4 → v5 と v7 → v8: 人が書く欄（v5 は直した対局名・備考、v8 は直した先手・後手・場所・
+	// 開始日時）を足し、検索の索引に含める。列が揃っていても FTS が古いままなら作り直す。
+	// ⚠️ **2 つを 1 つの段にしてあるのは、FTS の定義が最新の 1 つしか無いため** —— v4 の DB で
+	// v5 の列だけ足して FTS を作り直すと、FTS が v8 の列（まだ無い）を読みに行って落ちる。
 	ftsCols, err := columnSet(db, "games_fts")
 	if err != nil {
 		return err
 	}
-	if !cols["event_edited"] || !cols["note"] || !ftsCols["event_edited"] || !ftsCols["note"] {
-		if err := migrateV4ToV5(db, cols); err != nil {
+	if needsEditedColumns(cols, ftsCols) {
+		if err := migrateEditedColumns(db, cols); err != nil {
 			return err
 		}
 	}
@@ -189,11 +191,30 @@ func migrateV6ToV7(db *sql.DB) error {
 	return nil
 }
 
-// migrateV4ToV5 は games に人が書く欄を足し、FTS を作り直す。
+// needsEditedColumns は人が書く欄（v5 と v8）の列か、それを引く FTS の列が足りないかを返す。
+func needsEditedColumns(cols, ftsCols map[string]bool) bool {
+	for _, set := range [][]struct{ name, ddl string }{v5Columns, v8Columns} {
+		for _, c := range set {
+			if !cols[c.name] {
+				return true
+			}
+		}
+	}
+	// FTS が引く列（started_at_edited は日時なので FTS には入れない）。
+	for _, name := range []string{"event_edited", "note", "black_edited", "white_edited", "place_edited"} {
+		if !ftsCols[name] {
+			return true
+		}
+	}
+	return false
+}
+
+// migrateEditedColumns は games に人が書く欄（v5・v8）を足し、FTS を作り直し、
+// 一覧の並びの索引を直した日時が勝つ式の索引に替える。
 //
-// 途中で失敗しても v4 の形が残るよう、1 トランザクションで行う
+// 途中で失敗しても元の形が残るよう、1 トランザクションで行う
 // (FTS を捨てたまま列だけ足された DB にしない)。
-func migrateV4ToV5(db *sql.DB, cols map[string]bool) error {
+func migrateEditedColumns(db *sql.DB, cols map[string]bool) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return fmt.Errorf("begin migration: %w", err)
@@ -202,18 +223,23 @@ func migrateV4ToV5(db *sql.DB, cols map[string]bool) error {
 
 	// 先に FTS とトリガを捨てる(古いトリガが残ったまま列を足さないため)。
 	if _, err := tx.Exec(dropGamesFTSSQL); err != nil {
-		return fmt.Errorf("migrate to v5: drop fts: %w", err)
+		return fmt.Errorf("migrate edited columns: drop fts: %w", err)
 	}
-	for _, c := range v5Columns {
-		if cols[c.name] {
-			continue
-		}
-		if _, err := tx.Exec(c.ddl); err != nil {
-			return fmt.Errorf("migrate to v5: add column %s: %w", c.name, err)
+	for _, set := range [][]struct{ name, ddl string }{v5Columns, v8Columns} {
+		for _, c := range set {
+			if cols[c.name] {
+				continue
+			}
+			if _, err := tx.Exec(c.ddl); err != nil {
+				return fmt.Errorf("migrate edited columns: add column %s: %w", c.name, err)
+			}
 		}
 	}
 	if _, err := tx.Exec(rebuildGamesFTSSQL); err != nil {
-		return fmt.Errorf("migrate to v5: rebuild fts: %w", err)
+		return fmt.Errorf("migrate edited columns: rebuild fts: %w", err)
+	}
+	if _, err := tx.Exec(v8IndexSQL); err != nil {
+		return fmt.Errorf("migrate to v8: create index: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit migration: %w", err)
