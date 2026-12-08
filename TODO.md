@@ -16,12 +16,6 @@
   読売は `spend` の積み上げで累計消費時間を作れる（分単位。`_docs/sources/yomiuri.md`）。
   将棋DB2 は 1 手ごとの消費時間がデータに無い。
   ふわりと将棋は手によって「残り」「消費/残り」「消費だけ」と書き方が揃わない
-- **ikkyoku はエラーの印（`Fetched.ErrorMove` / `Error`、`Record.ErrorMove` / `Error`）を
-  まだ出していない。** 誤記のある中継のカードが、あちらでは普通の棋譜に見える
-- **ikkyoku は指摘と訂正をまだ扱っていない。** 反則手（二歩・王手放置・打ち歩詰め）を `legal` で
-  見つけたら `Library.Flag(id, 手, 理由, "ikkyoku")` を付ける、指摘（`Record.Flags` /
-  `FlaggedMove` / `FlagsStale`）と派生棋譜（`Record.Children` / `ParentChanged`）を表示する、
-  訂正した棋譜を `SaveDerived` で子として保存する
 - kicho のアプリには指摘を付ける・外す操作が無い（表示だけ）。一覧の「要確認」の絞り込み
   （`Query.NeedsAttention`）も画面にはまだ出していない
 - ふわりと将棋の評価値（`92%`）と AI の推奨手（`ai39銀`）は取り込んでいない（解説の行だけ）
@@ -31,7 +25,7 @@
 
 ## 形式変換
 
-- **実装済みの変換は無い**（`/kifu/{id}.{ext}` は原本と同じ形式以外 501）。
+- **実装済みの変換は KI2 → KIF だけ**（`format.KI2ToKIF`。`/kifu/{id}.{ext}` は原本と同じ形式か KI2 → KIF 以外 501）。
   増やすときは `format.Register`。難易度と置き場所は `format/AGENTS.md`
   - KIF → CSA / USI / SFEN / JKF は機械的（`core/kifu` の `StartSFEN` / `DecodeMoves` が使える）
   - **KIF → KI2 は合法手生成が要る**（engine。`kicho/format` 側に置く）
