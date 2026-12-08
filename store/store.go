@@ -52,6 +52,11 @@ const (
 	// SourceDerived は保存済みの棋譜（親）から作った棋譜（訂正など）。SourceID は
 	// 保存のたびに新しい UUID で、取り直せない。**保存は SaveDerived だけ**（Save は断る）。
 	SourceDerived = "derived"
+	// SourceOwn は**利用側が自分で起こした棋譜**（ikkyoku の新規対局・中継を追って起こした手順など。2026-12-08）。
+	// SourceID は利用側が振る（検討の id）。**同じ SourceID で保存し直すと同じ棋譜として更新される**
+	// （対局の途中で保存し、続きを起こしてから保存し直しても 1 件のまま）。
+	// 取得元が無いので**取り直せない・追跡できない**（`refetchable`）。保存は `Library.SaveOwn`。
+	SourceOwn = "own"
 )
 
 // 派生棋譜の親との関係（Record.Relation）。
@@ -63,7 +68,7 @@ const (
 
 // Game は保存する棋譜1局分。KIF テキストは組み立て済みのものを受け取る。
 type Game struct {
-	Source   string // 取得元(SourceYomiuri / SourceShogiLive / SourceShogiDB2 / SourceURL / SourcePaste)
+	Source   string // 取得元(SourceYomiuri / SourceShogiLive / SourceShogiDB2 / SourceFuwalete / SourceURL / SourcePaste / SourceDerived / SourceOwn)
 	SourceID string // 取得元での ID
 	// SourceURL は取得元の URL(URL 取り込みのみ。出所を残すため)。
 	SourceURL string
