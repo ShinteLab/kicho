@@ -376,6 +376,9 @@ func (l *Library) resolveSource(source, sourceID, sourceURL string) (string, str
 	case store.SourcePaste:
 		// 貼り付けは取得元が無いので空のまま。
 		return source, sourceURL, nil
+	case store.SourceOwn:
+		// 自分で起こした棋譜には取得元が無い（2026-12-08）。⚠️ **画面の値を残さない**（URL は無い）。
+		return source, "", nil
 	case store.SourceDerived:
 		// ⚠️ **派生棋譜は SaveDerived だけが保存する。** ここ（Save / Watch）を通すと
 		// 親の無い子ができる（取り直しもできないので追跡もしない）。

@@ -54,6 +54,22 @@ func (l *Library) ImportKIFWithEncoding(ctx context.Context, text, encoding stri
 	return l.importDocument(ctx, text, store.SourcePaste, "", encoding)
 }
 
+// SaveOwn は**利用側が自分で起こした棋譜**を保存する（2026-12-08。`store.SourceOwn`）。
+//
+// sourceID は利用側が振る（ikkyoku なら検討の id）。**同じ sourceID なら保存し直しても
+// 増えず、同じ ID のまま中身が更新される**（`Save` と同じ upsert）。対局の途中で保存し、
+// 続きを起こしてから保存し直す使い方のための口で、`ImportKIF`（毎回新しい棋譜）とはそこが違う。
+//
+// 解析と本文の扱いは貼り付けと同じ（本文は原本のまま・手数とエラーの印は本文から）。
+// ⚠️ **終局していなくてよい**（途中の棋譜をそのまま入れる。終局印が無ければ一覧で「未」になるだけ）。
+func (l *Library) SaveOwn(ctx context.Context, sourceID, text string) (store.Record, error) {
+	sourceID = strings.TrimSpace(sourceID)
+	if sourceID == "" {
+		return store.Record{}, fmt.Errorf("%w: 自分の棋譜の ID が空です", ErrNoInput)
+	}
+	return l.saveDocument(ctx, text, store.SourceOwn, sourceID, "", EncodingUTF8)
+}
+
 // ImportURL は URL から KIF を取得して保存する。
 //
 // スクレイピングではなく、URL の中身をそのまま KIF として読む。
@@ -150,6 +166,12 @@ func ParseKIF(text string) (kifu.Document, error) {
 // 解析結果（棋戦名・対局者・日付・手数・終局）は一覧と検索のために使うだけで、
 // 本文は整形し直さない。整形すると変化・コメント・不成などの情報が落ちるため。
 func (l *Library) importDocument(ctx context.Context, text, source, sourceURL, encoding string) (store.Record, error) {
+	// 取得元での一意な ID が無いので毎回新しく振る（登録のたびに別の棋譜になる）。
+	return l.saveDocument(ctx, text, source, uuid.NewString(), sourceURL, encoding)
+}
+
+// saveDocument は `importDocument` と `SaveOwn` の中身（ID を呼ぶ側が決める）。
+func (l *Library) saveDocument(ctx context.Context, text, source, sourceID, sourceURL, encoding string) (store.Record, error) {
 	doc, kf, err := parseImportable(text)
 	if err != nil {
 		return store.Record{}, err
@@ -157,9 +179,8 @@ func (l *Library) importDocument(ctx context.Context, text, source, sourceURL, e
 	moves, errorMove, errText := inspectBody(text)
 
 	return l.store.Save(ctx, store.Game{
-		Source: source,
-		// 取得元での一意な ID が無いので毎回新しく振る（登録のたびに別の棋譜になる）。
-		SourceID:  uuid.NewString(),
+		Source:    source,
+		SourceID:  sourceID,
 		SourceURL: sourceURL,
 		Event:     doc.Event,
 		Handicap:  doc.Handicap,

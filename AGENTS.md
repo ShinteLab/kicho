@@ -69,7 +69,7 @@ go test ./...                     # _cmd 配下は対象外（アンダースコ
 
 Wails アプリのビルドは `_cmd/kicho/AGENTS.md`。
 
-## 棋譜の入り口は6つ
+## 棋譜の入り口は8つ
 
 | 入り口 | source | source_id | 取り直すと | source_url |
 |---|---|---|---|---|
@@ -80,6 +80,7 @@ Wails アプリのビルドは `_cmd/kicho/AGENTS.md`。
 | URL から取得 | `url` | 正規化した URL | 同上 | 指定された URL |
 | KIF を貼り付け | `paste` | 毎回新しい UUID | **登録のたびに別の棋譜** | 空 |
 | 派生棋譜（訂正など） | `derived` | 毎回新しい UUID | **取り直せない**（保存のたびに別の棋譜） | 空（親の id を持つ） |
+| 利用側が自分で起こした棋譜（`SaveOwn`） | `own` | 利用側が振る（ikkyoku の検討の id） | **取り直せない・追跡できない**。同じ ID で保存し直すと**同じ棋譜を更新** | 空 |
 
 `(source, source_id)` が保存（upsert）・仮の一覧・画面のカードに共通の鍵。
 入力からどの取得元かを判別するのは `Fetcher.Fetch` だけ。
