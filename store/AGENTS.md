@@ -61,17 +61,25 @@ kicho 自前の `id` と `created_at` は維持されたまま内容だけ更新
 - **`moves` は列として持つ。** 一覧で本文を読まずに手数を出すため。
   KIF の書式を知っているのは呼び出し側なので `store` では数えず受け取る。
 
-### 人が書く欄（`event_edited` / `note`。v5）
+### 人が書く欄（`event_edited` / `note`。v5。`black_edited` / `white_edited` / `place_edited` / `started_at_edited`。v8）
 
-直した対局名と備考。書くのは `Annotate` だけ。
+直した対局名・先手・後手・場所・開始日時と備考。書くのは `Annotate` だけ（**全部の欄をまとめて書く**。
+ゼロ値の欄は「直していない」に戻る）。⚠️ **手合割・手数・終局は直す欄を持たない**（本文の指し手から決まる）。
 
-- ⚠️ **`Save` はこの 2 列に触らない**（upsert の SET にも INSERT の列にも入れない）。
+- ⚠️ **`Save` はこの列に触らない**（upsert の SET にも INSERT の列にも入れない）。
   入れると取り直して保存した時点で人の編集が黙って消える
-  （`store_test.go` の `TestAnnotateSurvivesResave`）
-- ⚠️ **取得した値（`event`）を書き換えない。** 直した値は `event_edited` に置き、
-  表示だけが `Record.DisplayEvent` で差し替える。**`httpapi` は取得した値のまま配る**
-- 2 列とも `games_fts` に入れてある。⚠️ **FTS の列を変えたら `whereClause` の
-  LIKE 側も揃える**（語の長さで当たり外れが割れる）
+  （`store_test.go` の `TestAnnotateSurvivesResave`・`edit_test.go` の `TestEditsSurviveResave`）
+- ⚠️ **取得した値（`event` / `black` / `white` / `place` / `started_at`）を書き換えない。** 直した値は
+  `*_edited` に置き、表示だけが `Record.DisplayEvent` / `DisplayBlack` などで差し替える。
+  **`httpapi` は取得した値のまま配る**（`TestListEndpointServesFetchedValues`）
+- **一覧の並びと日付の範囲検索は直した日時が勝つ**（`shownAtExpr`）。⚠️ **式は `shownAtExpr` のまま使うこと** ——
+  式の索引 `idx_games_shown_at` はクエリの式が同じ形のときだけ使われ、書き換えると黙って全件走査になる
+  （`TestShownAtUsesIndex`）。`started_at_edited` の 0 は「直していない」なので、取得した日時を
+  「無し」には直せない
+- 直した文字列（`event_edited` / `black_edited` / `white_edited` / `place_edited`）と `note` は `games_fts` に入れてある。
+  ⚠️ **FTS の列を変えたら `whereClause` の LIKE 側も揃える**（語の長さで当たり外れが割れる）。
+  ⚠️ **FTS の定義は最新の 1 つしか無い**ので、v5 と v8 の列は 1 つの移行（`migrateEditedColumns`）で足す。
+  古い版の DB を組み立てるテストは最新の `gamesFTSSchemaSQL` ではなく `gamesFTSSchemaV5SQL` を使う
 
 ### エラーの印と本文のダイジェスト（`error_move` / `error` / `body_digest`。v6）
 

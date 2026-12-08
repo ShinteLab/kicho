@@ -222,7 +222,7 @@ func TestMigrateV6ToV7(t *testing.T) {
 		}
 		var version int
 		s.db.QueryRow(`PRAGMA user_version`).Scan(&version)
-		if version != schemaVersion || schemaVersion != 7 {
+		if version != schemaVersion {
 			t.Errorf("user_version = %d, schemaVersion = %d", version, schemaVersion)
 		}
 		got, err := s.Get(context.Background(), rec.ID)
