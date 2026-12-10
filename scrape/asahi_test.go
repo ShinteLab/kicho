@@ -34,9 +34,9 @@ const asahiInfo = `[{"event_group_id":"a19","event_group_name":"第19回 朝日�
   {"game_id":"a19_20260122_2","game_disp_status":"disabled","game_live_status":"不戦","game_kifu_status":"fixed","game_kifu":[]},
   {"game_id":"a19_20260122_3","game_disp_status":"selected","game_live_status":"終局","game_kifu_status":"fixed","game_kifu":["695e0a05667d38f8932aa978"]}]},
  {"event_id":"a19_20260211","event_name":"2月11日（水・祝）準決勝・決勝","event_disp":"1","event_game_list":[
-  {"game_id":"a19_20260211_1","game_disp_status":"1","game_live_status":"終局","game_kifu_status":"fixed","game_kifu":["697ae0c278f23b5282104e60"]},
-  {"game_id":"a19_20260211_2","game_disp_status":"1","game_live_status":"終局","game_kifu_status":"fixed","game_kifu":["697ae0c378f23b5282104e62"]},
-  {"game_id":"a19_20260211_3","game_disp_status":"selected","game_live_status":"終局","game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]}]},
+  {"game_id":"a19_20260211_1","game_name":["第19回","朝日杯将棋オープン戦","準決勝"],"game_disp_status":"1","game_live_status":"終局","game_player_a":["佐藤","天彦","九段","●"],"game_player_b":["藤井","聡太","名人・竜王","○"],"game_kifu_status":"fixed","game_kifu":["697ae0c278f23b5282104e60"]},
+  {"game_id":"a19_20260211_2","game_name":["第19回","朝日杯将棋オープン戦","準決勝"],"game_disp_status":"1","game_live_status":"終局","game_player_a":["伊藤","匠","二冠","○"],"game_player_b":["阿部","健治郎","七段","●"],"game_kifu_status":"fixed","game_kifu":["697ae0c378f23b5282104e62"]},
+  {"game_id":"a19_20260211_3","game_name":["第19回","朝日杯将棋オープン戦","決勝"],"game_disp_status":"selected","game_live_status":"終局","game_player_a":["伊藤","匠","二冠","○"],"game_player_b":["藤井","聡太","名人・竜王","●"],"game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]}]},
  {"event_id":"a19_20260301","event_name":"まだ出さない","event_disp":"0","event_game_list":[]}
 ]}]`
 
@@ -120,8 +120,8 @@ func TestAsahiResolveIDErrors(t *testing.T) {
 
 	t.Run("対局中は取れない", func(t *testing.T) {
 		live := strings.Replace(asahiInfo,
-			`"game_disp_status":"selected","game_live_status":"終局","game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]`,
-			`"game_disp_status":"selected","game_live_status":"対局中","game_kifu_status":"live","game_kifu":["kc-xxxx"]`, 1)
+			`"game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]`,
+			`"game_kifu_status":"live","game_kifu":["kc-xxxx"]`, 1)
 		a, srv, _ := newAsahiServer(t, live)
 		_, err := a.ResolveID(ctx, srv.URL+"/shougi/asahicup_live/")
 		if err == nil || !strings.Contains(err.Error(), "対局中") {
@@ -192,6 +192,66 @@ func TestIsAsahiURL(t *testing.T) {
 	for in, want := range tests {
 		if got := IsAsahiURL(in); got != want {
 			t.Errorf("IsAsahiURL(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// 中継ページからは、表示される開催日の局を全部(ページに並ぶ順)。名前は一覧から作る。
+func TestAsahiResolveGames(t *testing.T) {
+	a, srv, _ := newAsahiServer(t, asahiInfo)
+	refs, err := a.ResolveGames(context.Background(), srv.URL+"/shougi/asahicup_live/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []AsahiGameRef{
+		{ID: "697ae0c278f23b5282104e60", Label: "準決勝 佐藤天彦九段 − 藤井聡太名人・竜王"},
+		{ID: "697ae0c378f23b5282104e62", Label: "準決勝 伊藤匠二冠 − 阿部健治郎七段"},
+		{ID: asahiFinalID, Label: "決勝 伊藤匠二冠 − 藤井聡太名人・竜王"},
+	}
+	if len(refs) != len(want) {
+		t.Fatalf("refs = %+v", refs)
+	}
+	for i := range want {
+		if refs[i].ID != want[i].ID || refs[i].Label != want[i].Label || refs[i].Err != nil {
+			t.Errorf("refs[%d] = %+v, want %+v", i, refs[i], want[i])
+		}
+	}
+}
+
+// 対局中の局は理由付きで入る(取れないことを使う側が出せるように)。不戦の局は入らない。
+func TestAsahiResolveGamesLiveAndDisabled(t *testing.T) {
+	info := strings.Replace(asahiInfo,
+		`"game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]`,
+		`"game_kifu_status":"live","game_kifu":["kc-xxxx"]`, 1)
+	info = strings.Replace(info,
+		`"game_disp_status":"1","game_live_status":"終局","game_player_a":["伊藤"`,
+		`"game_disp_status":"disabled","game_live_status":"不戦","game_player_a":["伊藤"`, 1)
+	a, srv, _ := newAsahiServer(t, info)
+	refs, err := a.ResolveGames(context.Background(), srv.URL+"/shougi/asahicup_live/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 2 {
+		t.Fatalf("refs = %+v", refs)
+	}
+	if refs[0].ID != "697ae0c278f23b5282104e60" || refs[0].Err != nil {
+		t.Errorf("refs[0] = %+v", refs[0])
+	}
+	if refs[1].ID != "" || refs[1].Err == nil || !strings.Contains(refs[1].Err.Error(), "決勝 伊藤匠二冠") {
+		t.Errorf("refs[1] = %+v", refs[1])
+	}
+}
+
+// .kif の URL・棋譜 ID はその 1 局だけ(ページへは行かない)。
+func TestAsahiResolveGamesSingle(t *testing.T) {
+	a, srv, _ := newAsahiServer(t, asahiInfo)
+	for _, in := range []string{srv.URL + "/shougi/assets/kifu/" + asahiFinalID + ".kif", asahiFinalID} {
+		refs, err := a.ResolveGames(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(refs) != 1 || refs[0].ID != asahiFinalID {
+			t.Errorf("%s: refs = %+v", in, refs)
 		}
 	}
 }

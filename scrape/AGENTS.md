@@ -253,15 +253,19 @@ ID からは `.kif` / `.html` の URL を組み立て直せる必要がある（
 **スクレイピングではない。** 朝日は終局した棋譜を `/shougi/assets/kifu/{棋譜 ID}.kif`（UTF-8）に
 置いているので、取りに行くのはその `.kif`。
 
-### 1 ページに複数の対局。1 局ずつ取る
+### 1 ページに複数の対局。取るのはページ単位、扱うのは 1 局ずつ
 
 中継ページは決勝・準決勝の 3 局のように**複数の対局を並べる**。棋譜は HTML（`#MainInner`）に
 書かれておらず、ページの JS（Vue）が対局の一覧（`/shougi/assets/json/{回}_kifu_info_all.json`）を
 読んで、選んだ対局の `.kif` を表示する。
 
-- `source_id` は朝日の棋譜 ID（`.kif` のファイル名）。対局ごとのページは無い
-- 中継ページの URL からは**ページを開いたときに表示される 1 局**を取る（`asahiInitialGame`。
-  ページの JS と同じ選び方: 表示する棋戦の最後 → 表示する開催日の最後 → `selected` の最後）
+- `source_id` は朝日の棋譜 ID（`.kif` のファイル名）。対局ごとのページは無い。
+  更新・保存・追跡・ライブ経路は 1 局ずつ
+- 中継ページの URL からは**ページを開いたときに表示される開催日の局を全部**取る（`ResolveGames` →
+  `kicho.Fetcher.FetchAll`。開催日の選び方はページの JS と同じ: 表示する棋戦の最後 → 表示する開催日の最後）。
+  不戦の局（`disabled`）は入れず、対局中の局は理由付きで入れる（使う側が「取れなかった」と出せるように）
+- `Fetch`（1 局）に中継ページの URL を渡したときは、その日の `selected` の最後
+  （ページを開いたときに表示される局。`ResolveID`）
 - 指し直しがあると `game_kifu` に棋譜 ID が複数並ぶ。**最後が最新**（ページもそれを表示する）
 - 諸元（`source_url`）は `.kif` の URL。中継ページは回ごとに中身が入れ替わるので、あとから
   同じ棋譜に辿り着けるのは `.kif` の URL だけ
@@ -271,11 +275,12 @@ ID からは `.kif` / `.html` の URL を組み立て直せる必要がある（
 一覧の `game_kifu_status` が `live` の間、ページは朝日ではなく
 `https://kif.mken.io/shogi_conv?apikey=…&playid={ID}` から棋譜を取る。
 ⚠️ **この API キーを使わないこと**（ページに書かれていても、他社のサービスのキーを kicho が借りることになる）。
-対局中の対局は `ResolveID` がエラーにする。
+対局中の対局は `ResolveID` がエラーにし、`ResolveGames` は理由付きで返す。
 
 ### 壊れやすい点
 
 - 一覧の在り処（ページの JS の `axios.get('/shougi/assets/json/…_kifu_info_all.json')`。`asahiInfoPattern`）。
   ⚠️ **ファイル名は回ごとに変わる**（`asahicup_19th_…`）ので決め打ちしない
-- 一覧の形（`asahiInfoGroup`）と `game_disp_status` / `game_kifu_status` の値
+- 一覧の形（`asahiInfoGroup`）と `game_disp_status` / `game_kifu_status` の値。
+  局の名前（`label`）は `game_name` の最後と `game_player_a` / `game_player_b` の先頭 3 つ（姓・名・段位）
 - `.kif` の置き場所（`/shougi/assets/kifu/`）
