@@ -81,6 +81,7 @@ type Server struct {
 	shogilive LiveFetcher
 	shogidb2  LiveFetcher
 	fuwalete  LiveFetcher
+	asahi     LiveFetcher
 	logger    *slog.Logger
 
 	mu   sync.Mutex
@@ -107,6 +108,13 @@ func (s *Server) WithShogiDB2(f LiveFetcher) *Server {
 // Start より前に呼ぶこと。
 func (s *Server) WithFuwalete(f LiveFetcher) *Server {
 	s.fuwalete = f
+	return s
+}
+
+// WithAsahi は朝日新聞の中継の取得元を付ける(付けなければ /asahi/kifu/ は 501)。
+// Start より前に呼ぶこと。
+func (s *Server) WithAsahi(f LiveFetcher) *Server {
+	s.asahi = f
 	return s
 }
 
@@ -206,6 +214,11 @@ func FuwaleteKifuPath(sourceID string) string {
 	return "/fuwalete/kifu/" + url.PathEscape(sourceID)
 }
 
+// AsahiKifuPath は朝日新聞の中継から直接取得するパスを返す(朝日の棋譜 ID)。
+func AsahiKifuPath(sourceID string) string {
+	return "/asahi/kifu/" + url.PathEscape(sourceID)
+}
+
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 
@@ -225,6 +238,9 @@ func (s *Server) routes() http.Handler {
 
 	// ふわりと将棋から直取得。記事の KI2 から kicho が組み立てたものを返す。
 	mux.HandleFunc("GET /fuwalete/kifu/{id}", s.handleLiveKifu("fuwalete", func() LiveFetcher { return s.fuwalete }))
+
+	// 朝日新聞の中継から直取得。朝日が置いている .kif の原本を返す。
+	mux.HandleFunc("GET /asahi/kifu/{id}", s.handleLiveKifu("asahi", func() LiveFetcher { return s.asahi }))
 
 	mux.HandleFunc("GET /", s.handleIndex)
 	return mux
@@ -343,7 +359,7 @@ func (s *Server) handleRyuohKifu(w http.ResponseWriter, r *http.Request) {
 	writeKIF(w, "", g.KIF())
 }
 
-// GET /shogilive/kifu/{id...} ・ GET /shogidb2/kifu/{id} ・ GET /fuwalete/kifu/{id} — 取得元から直接取得して
+// GET /shogilive/kifu/{id...} ・ GET /shogidb2/kifu/{id} ・ GET /fuwalete/kifu/{id} ・ GET /asahi/kifu/{id} — 取得元から直接取得して
 // KIF で返す(保存はしない)。
 //
 // 連盟は Shift_JIS で配信しているので、ここで **UTF-8 に寄せて**返す。
@@ -434,6 +450,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		"GET /shogilive/kifu/{id} 日本将棋連盟の中継から直接取得 (KIF)",
 		"GET /shogidb2/kifu/{id}  将棋DB2 から直接取得 (KIF)",
 		"GET /fuwalete/kifu/{id}  ふわりと将棋から直接取得 (KIF)",
+		"GET /asahi/kifu/{id}     朝日新聞の中継から直接取得 (KIF)",
 		"",
 	}, "\n"))
 }
