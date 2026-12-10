@@ -586,3 +586,28 @@ func TestListEndpointServesFetchedValues(t *testing.T) {
 		t.Errorf("配った値 = %+v, want 取得した値", list)
 	}
 }
+
+// 朝日新聞の中継の経路とパス組み立て。付けていなければ 501。
+func TestAsahiPathReachesTheRoute(t *testing.T) {
+	const id = "697ae0c59a8e5b0ee9e2bb95"
+	p := AsahiKifuPath(id)
+
+	_, _, bare := newTestServerWithLive(t, &fakeFetcher{game: sampleFetchedGame()}, nil)
+	if resp, _ := get(t, bare+p); resp.StatusCode != http.StatusNotImplemented {
+		t.Fatalf("取得元なしで GET %s = %d, want 501", p, resp.StatusCode)
+	}
+
+	as := &fakeLiveFetcher{kif: sampleLiveKIF}
+	_, _, base := newTestServerWithLive(t, &fakeFetcher{game: sampleFetchedGame()}, nil,
+		func(s *Server) { s.WithAsahi(as) })
+	resp, body := get(t, base+p)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200", p, resp.StatusCode)
+	}
+	if !strings.Contains(body, "棋戦：中継テスト棋戦") {
+		t.Errorf("body = %q", body)
+	}
+	if len(as.ids) != 1 || as.ids[0] != id {
+		t.Errorf("fetched ids = %q, want [%q]", as.ids, id)
+	}
+}

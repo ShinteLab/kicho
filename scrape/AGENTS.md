@@ -11,10 +11,11 @@
 | 読売（竜王戦） | `yomiuri.go` / `payload.go` | ペイロード（JS）を評価し、**構造化データから KIF を組み立てる** |
 | 日本将棋連盟の中継 | `shogilive.go` | **配信されている `.kif` が原本**。スクレイピングではない |
 | 将棋DB2 | `shogidb2.go` | LiveView の `push_event` から構造化データを取り、KIF を組み立てる |
+| 朝日新聞の中継 | `asahi.go` | **置かれている `.kif` が原本**。中継ページは対局の一覧（JSON）を辿るだけ |
 | ふわりと将棋 | `fuwalete.go` | ブログ記事に**手で書かれた KI2**（移動元なし）を**そのまま写した KI2 が原本** |
 | 共通 | `fetch.go` | 文字コード判別、HTML から `.kif` を辿る |
 
-⚠️ **取得元の判別（`IsShogiLiveURL` / `IsShogiDB2URL` / `IsFuwaleteURL` / `IsYomiuriURL`）はここに置き、
+⚠️ **取得元の判別（`IsShogiLiveURL` / `IsShogiDB2URL` / `IsFuwaleteURL` / `IsAsahiURL` / `IsYomiuriURL`）はここに置き、
 振り分けは `kicho.Fetcher.Fetch` だけが行う。** 使う側に「どのサイトならどちら」を書かせない。
 
 ## 共通（`fetch.go`）
@@ -74,7 +75,7 @@ HTML かどうかは Content-Type ではなく中身で判定する（KIF は `<
 取得元によって違うが、`Finished`（`EndMark` が空でない）として渡すところは同じ。
 
 - 読売 … ペイロードの `end_mark`（終局していれば "投了" 等、対局中は空）
-- 連盟・URL … `.kif` の最終手が終局手かどうか（`kifu.Document.EndMark()`）
+- 連盟・朝日・URL … `.kif` の最終手が終局手かどうか（`kifu.Document.EndMark()`）
 - 将棋DB2 … `moves[].csa` の最後の終局コード（`%TORYO` 等。`kifu.DecodeCSA` が終局名を返す）
 - ふわりと将棋 … 本文の終局の行（`△投了　18時8分`）。**全部の手を盤に当てられたときだけ**
 
@@ -244,3 +245,37 @@ ID からは `.kif` / `.html` の URL を組み立て直せる必要がある（
   欄の書き方が増えたらここに足す
 - 枠を読み込む JS（`ajaxUpdate` と `var url = "…"`）。枠は WordPress の**固定ページ**（`pages`）
 - 見出しの `先手▲…` / `後手△…` と、記事の題の並び（日付・棋戦・対局者 2 人・`N時～棋譜速報`）
+
+## 朝日新聞の中継
+
+`https://digital.asahi.com/shougi/asahicup_live/`（朝日杯将棋オープン戦）
+
+**スクレイピングではない。** 朝日は終局した棋譜を `/shougi/assets/kifu/{棋譜 ID}.kif`（UTF-8）に
+置いているので、取りに行くのはその `.kif`。
+
+### 1 ページに複数の対局。1 局ずつ取る
+
+中継ページは決勝・準決勝の 3 局のように**複数の対局を並べる**。棋譜は HTML（`#MainInner`）に
+書かれておらず、ページの JS（Vue）が対局の一覧（`/shougi/assets/json/{回}_kifu_info_all.json`）を
+読んで、選んだ対局の `.kif` を表示する。
+
+- `source_id` は朝日の棋譜 ID（`.kif` のファイル名）。対局ごとのページは無い
+- 中継ページの URL からは**ページを開いたときに表示される 1 局**を取る（`asahiInitialGame`。
+  ページの JS と同じ選び方: 表示する棋戦の最後 → 表示する開催日の最後 → `selected` の最後）
+- 指し直しがあると `game_kifu` に棋譜 ID が複数並ぶ。**最後が最新**（ページもそれを表示する）
+- 諸元（`source_url`）は `.kif` の URL。中継ページは回ごとに中身が入れ替わるので、あとから
+  同じ棋譜に辿り着けるのは `.kif` の URL だけ
+
+### 対局中は取れない
+
+一覧の `game_kifu_status` が `live` の間、ページは朝日ではなく
+`https://kif.mken.io/shogi_conv?apikey=…&playid={ID}` から棋譜を取る。
+⚠️ **この API キーを使わないこと**（ページに書かれていても、他社のサービスのキーを kicho が借りることになる）。
+対局中の対局は `ResolveID` がエラーにする。
+
+### 壊れやすい点
+
+- 一覧の在り処（ページの JS の `axios.get('/shougi/assets/json/…_kifu_info_all.json')`。`asahiInfoPattern`）。
+  ⚠️ **ファイル名は回ごとに変わる**（`asahicup_19th_…`）ので決め打ちしない
+- 一覧の形（`asahiInfoGroup`）と `game_disp_status` / `game_kifu_status` の値
+- `.kif` の置き場所（`/shougi/assets/kifu/`）

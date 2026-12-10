@@ -52,7 +52,7 @@ func Open(dbPath string, logger *slog.Logger, opts ...Option) (*Library, error) 
 	return &Library{
 		Fetcher: f,
 		store:   st,
-		server:  httpapi.New(st, f.yomiuri, f.shogilive, logger).WithShogiDB2(f.shogidb2).WithFuwalete(f.fuwalete),
+		server:  httpapi.New(st, f.yomiuri, f.shogilive, logger).WithShogiDB2(f.shogidb2).WithFuwalete(f.fuwalete).WithAsahi(f.asahi),
 		logger:  logger,
 	}, nil
 }
@@ -394,6 +394,8 @@ func (l *Library) resolveSource(source, sourceID, sourceURL string) (string, str
 		return source, l.shogidb2.GameURL(sourceID), nil
 	case store.SourceFuwalete:
 		return source, l.fuwalete.PostURL(sourceID), nil
+	case store.SourceAsahi:
+		return source, l.asahi.KifuURL(sourceID), nil
 	case store.SourceYomiuri, "":
 		// 取得元が入っていない古い画面状態でも読売として扱えるようにしておく。
 		return store.SourceYomiuri, scrape.ViewerURL(sourceID), nil

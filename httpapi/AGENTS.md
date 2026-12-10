@@ -14,9 +14,10 @@
 | `GET /shogilive/kifu/{id...}` | 連盟の中継から直接取得して KIF を返す（保存はしない） |
 | `GET /shogidb2/kifu/{id}` | 将棋DB2 から直接取得して KIF を返す（保存はしない） |
 | `GET /fuwalete/kifu/{id}` | ふわりと将棋から直接取得して KIF を返す（記事の slug。保存はしない） |
+| `GET /asahi/kifu/{id}` | 朝日新聞の中継から直接取得して KIF を返す（朝日の棋譜 ID。保存はしない） |
 | `GET /` | 使い方の案内 |
 
-- ライブ経路（`/ryuoh` `/shogilive` `/shogidb2` `/fuwalete`）は**リクエストのたびに取りに行く**が、
+- ライブ経路（`/ryuoh` `/shogilive` `/shogidb2` `/fuwalete` `/asahi`）は**リクエストのたびに取りに行く**が、
   **同じ棋譜は 10 秒以内なら前の結果を返す**（`scrape.MinFetchInterval`。外部ツールが短い間隔で
   読み続けてもサイトへのアクセスが増えないように）。`Cache-Control: no-store` は付けたまま
   （対局中は棋譜が伸びるため。間隔を持つのは scrape で、ここではない）
