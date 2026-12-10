@@ -14,6 +14,7 @@ func intervals(f *Fetcher) map[string]time.Duration {
 		"shogilive": f.shogilive.MinInterval,
 		"shogidb2":  f.shogidb2.MinInterval,
 		"fuwalete":  f.fuwalete.MinInterval,
+		"asahi":     f.asahi.MinInterval,
 	}
 }
 

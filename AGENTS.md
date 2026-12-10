@@ -49,7 +49,7 @@ Wails 依存を `_cmd/kicho/`（ネストモジュール `kicho-app`）に閉じ
 | パッケージ | 役割 |
 |---|---|
 | `kicho`（root） | 取得の `Fetcher`、取得→保存・蔵書・仮の一覧を束ねる `Library` |
-| `scrape/` | 中継サイトからの取得（読売・連盟・将棋DB2・ふわりと将棋）、文字コード判別 |
+| `scrape/` | 中継サイトからの取得（読売・連盟・将棋DB2・ふわりと将棋・朝日）、文字コード判別 |
 | `store/` | SQLite への永続化 |
 | `httpapi/` | 棋譜配信 HTTP サーバ |
 | `format/` | 形式変換の登録口 |
@@ -69,7 +69,7 @@ go test ./...                     # _cmd 配下は対象外（アンダースコ
 
 Wails アプリのビルドは `_cmd/kicho/AGENTS.md`。
 
-## 棋譜の入り口は8つ
+## 棋譜の入り口は9つ
 
 | 入り口 | source | source_id | 取り直すと | source_url |
 |---|---|---|---|---|
@@ -77,6 +77,7 @@ Wails アプリのビルドは `_cmd/kicho/AGENTS.md`。
 | 日本将棋連盟の中継 | `shogilive` | 中継のパス（拡張子なし） | 同上 | 中継ページ（HTML）の URL |
 | 将棋DB2 | `shogidb2` | 対局ページ `/games/{id}` の id | 同上 | 対局ページの URL |
 | ふわりと将棋の棋譜速報 | `fuwalete` | 記事の slug（`ito-365549`） | 同上 | 記事の URL |
+| 朝日新聞の中継（朝日杯など） | `asahi` | 朝日の棋譜 ID（`.kif` のファイル名） | 同上 | `.kif` の URL |
 | URL から取得 | `url` | 正規化した URL | 同上 | 指定された URL |
 | KIF を貼り付け | `paste` | 毎回新しい UUID | **登録のたびに別の棋譜** | 空 |
 | 派生棋譜（訂正など） | `derived` | 毎回新しい UUID | **取り直せない**（保存のたびに別の棋譜） | 空（親の id を持つ） |
