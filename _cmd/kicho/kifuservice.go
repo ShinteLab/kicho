@@ -293,26 +293,36 @@ func (s *KifuService) Delete(id string) error {
 	return s.lib.Delete(ctx, id)
 }
 
-// Fetch はライブ中継から棋譜を取得する(保存はしない)。
+// FetchedGames は FetchAll の結果。
+type FetchedGames struct {
+	// Games は取れた棋譜(ページに並ぶ順)。1 枚ずつカードになる。
+	Games []GameDetail `json:"games"`
+	// Skipped は取れなかった局と理由(1 ページに複数局を並べる中継で、対局中などで取れなかった局)。
+	Skipped []string `json:"skipped"`
+}
+
+// FetchAll はライブ中継から棋譜を取得する(保存はしない)。
 //
-// 取得元は入力から判別する(判別も取得も kicho 側。kicho.Fetcher.Fetch を参照)。
-//
-//   - live.shogi.or.jp の URL  → 日本将棋連盟の棋譜中継
-//   - shogidb2.com の URL      → 将棋DB2
-//   - yomiuri.co.jp の URL     → 読売(竜王戦)
-//   - それ以外の http(s) URL   → その中身を .kif として読む(HTML なら辿る)
-//   - URL でない文字列         → 読売の棋譜 ID
+// 取得元は入力から判別する(判別も取得も kicho 側。kicho.Fetcher.FetchAll を参照)。
+// 1 ページに複数の対局を並べる中継(朝日新聞)なら並ぶ局を全部、それ以外は 1 局を返す。
 //
 // 対局中の棋譜も取得できる(その場合 Finished は false)。
-func (s *KifuService) Fetch(input string) (GameDetail, error) {
+func (s *KifuService) FetchAll(input string) (FetchedGames, error) {
 	ctx, cancel := netContext()
 	defer cancel()
 
-	f, err := s.lib.Fetch(ctx, input)
+	all, err := s.lib.FetchAll(ctx, input)
 	if err != nil {
-		return GameDetail{}, err
+		return FetchedGames{}, err
 	}
-	return fetchedToDetail(f), nil
+	out := FetchedGames{Games: make([]GameDetail, 0, len(all.Games)), Skipped: all.Skipped}
+	if out.Skipped == nil {
+		out.Skipped = []string{}
+	}
+	for _, f := range all.Games {
+		out.Games = append(out.Games, fetchedToDetail(f))
+	}
+	return out, nil
 }
 
 // Refresh は取得済みのカードを取り直す。

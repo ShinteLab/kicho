@@ -435,9 +435,20 @@ function FetchTab({
     setBusy(true);
     patch({ error: "" });
     try {
-      const d = await KifuService.Fetch(input);
-      setState((s) => ({ ...s, cards: mergeCard(s.cards, cardKey(d), d) }));
-      await remember(d);
+      // 1 ページに複数の対局を並べる中継（朝日新聞）は並ぶ局が全部来る。カードは 1 局ずつ。
+      const got = await KifuService.FetchAll(input);
+      const games = got.games ?? [];
+      const skipped = got.skipped ?? [];
+      // 新しいカードは先頭に積むので、後ろから積んでページに並ぶ順にする。
+      setState((s) => ({
+        ...s,
+        cards: [...games].reverse().reduce((cs, d) => mergeCard(cs, cardKey(d), d), s.cards),
+      }));
+      if (skipped.length > 0) {
+        patch({ error: `取れなかった対局: ${skipped.join(" / ")}` });
+      }
+      // 仮の一覧へは 1 枚ずつ順に載せる。
+      for (const d of games) await remember(d);
     } catch (e) {
       patch({ error: errorMessage(e) });
     } finally {
@@ -561,7 +572,7 @@ function FetchTab({
         </li>
         <li>
           <strong>朝日新聞の中継</strong>: <code>digital.asahi.com/shougi/…</code> の中継ページ URL（
-          ページを開いたときに表示される 1 局）または <code>.kif</code> の URL
+          ページに並ぶ対局を全部）または <code>.kif</code> の URL
         </li>
       </ul>
 
