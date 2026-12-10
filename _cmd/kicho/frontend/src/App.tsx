@@ -42,6 +42,7 @@ const SOURCE_LABELS: Record<string, string> = {
   shogilive: "将棋連盟 中継",
   shogidb2: "将棋DB2",
   fuwalete: "ふわりと将棋",
+  asahi: "朝日新聞 中継",
   derived: "派生",
   own: "自作",
 };
@@ -557,6 +558,10 @@ function FetchTab({
         </li>
         <li>
           <strong>ふわりと将棋</strong>: <code>fuwalete.com/…</code> の棋譜速報の記事 URL
+        </li>
+        <li>
+          <strong>朝日新聞の中継</strong>: <code>digital.asahi.com/shougi/…</code> の中継ページ URL（
+          ページを開いたときに表示される 1 局）または <code>.kif</code> の URL
         </li>
       </ul>
 

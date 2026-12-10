@@ -45,6 +45,9 @@ const (
 	// SourceFuwalete は「ふわりと将棋」(fuwalete.com)の棋譜速報。SourceID は記事の
 	// slug(例 "ito-365549")で、取り直しても同じ棋譜として更新される。
 	SourceFuwalete = "fuwalete"
+	// SourceAsahi は朝日新聞デジタルの将棋の中継(朝日杯将棋オープン戦など)。SourceID は
+	// 朝日の棋譜 ID(`.kif` のファイル名。例 "697ae0c59a8e5b0ee9e2bb95")で、取り直しても同じ棋譜として更新される。
+	SourceAsahi = "asahi"
 	// SourceURL は任意の URL から KIF を取得したもの。
 	SourceURL = "url"
 	// SourcePaste は KIF テキストを直接貼り付けたもの。
@@ -68,7 +71,7 @@ const (
 
 // Game は保存する棋譜1局分。KIF テキストは組み立て済みのものを受け取る。
 type Game struct {
-	Source   string // 取得元(SourceYomiuri / SourceShogiLive / SourceShogiDB2 / SourceFuwalete / SourceURL / SourcePaste / SourceDerived / SourceOwn)
+	Source   string // 取得元(SourceYomiuri / SourceShogiLive / SourceShogiDB2 / SourceFuwalete / SourceAsahi / SourceURL / SourcePaste / SourceDerived / SourceOwn)
 	SourceID string // 取得元での ID
 	// SourceURL は取得元の URL(URL 取り込みのみ。出所を残すため)。
 	SourceURL string

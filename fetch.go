@@ -28,6 +28,7 @@ type Fetcher struct {
 	shogilive *scrape.ShogiLive
 	shogidb2  *scrape.ShogiDB2
 	fuwalete  *scrape.Fuwalete
+	asahi     *scrape.Asahi
 }
 
 // NewFetcher は取得だけを行う Fetcher を作る（DB は要らない）。
@@ -40,12 +41,14 @@ func NewFetcher(opts ...Option) *Fetcher {
 		shogilive: scrape.NewShogiLive(),
 		shogidb2:  scrape.NewShogiDB2(),
 		fuwalete:  scrape.NewFuwalete(),
+		asahi:     scrape.NewAsahi(),
 	}
 	// ⚠️ 取得元を足したらここにも足すこと（足し忘れるとその取得元だけ既定の間隔のまま）。
 	f.yomiuri.MinInterval = o.minFetchInterval
 	f.shogilive.MinInterval = o.minFetchInterval
 	f.shogidb2.MinInterval = o.minFetchInterval
 	f.fuwalete.MinInterval = o.minFetchInterval
+	f.asahi.MinInterval = o.minFetchInterval
 	return f
 }
 
@@ -60,6 +63,7 @@ func (f *Fetcher) MinFetchInterval() time.Duration { return f.fuwalete.MinInterv
 //   - live.shogi.or.jp の URL  → 日本将棋連盟の棋譜中継
 //   - shogidb2.com の URL      → 将棋DB2
 //   - fuwalete.com の URL      → ふわりと将棋の棋譜速報
+//   - digital.asahi.com/shougi/ の URL → 朝日新聞の中継（中継ページなら表示される 1 局）
 //   - yomiuri.co.jp の URL     → 読売（竜王戦）
 //   - それ以外の http(s) URL   → **その中身を .kif として読む**（HTML なら辿る）
 //   - URL でない文字列         → 読売の棋譜 ID
@@ -100,6 +104,15 @@ func (f *Fetcher) Fetch(ctx context.Context, input string) (Fetched, error) {
 		}
 		return f.fetchFuwalete(ctx, slug)
 	}
+	// ⚠️ 朝日の中継ページも HTML（棋譜は JS が別に読む）なので、汎用の URL より先に振り分ける。
+	// .kif の URL もこちらに回す（取得元を url ではなく asahi にして、カード・保存の扱いを揃える）。
+	if scrape.IsAsahiURL(in) {
+		id, err := f.asahi.ResolveID(ctx, in)
+		if err != nil {
+			return Fetched{}, err
+		}
+		return f.fetchAsahi(ctx, id)
+	}
 	// 中継として知っているサイト以外の URL は、中身をそのまま棋譜として読む。
 	if isHTTPURL(in) && !scrape.IsYomiuriURL(in) {
 		return f.fetchURL(ctx, in)
@@ -135,6 +148,8 @@ func (f *Fetcher) Refresh(ctx context.Context, source, sourceID string) (Fetched
 		return f.fetchShogiDB2(ctx, sourceID)
 	case store.SourceFuwalete:
 		return f.fetchFuwalete(ctx, sourceID)
+	case store.SourceAsahi:
+		return f.fetchAsahi(ctx, sourceID)
 	case store.SourceYomiuri, "":
 		return f.fetchRyuoh(ctx, sourceID)
 	case store.SourceURL:
@@ -246,6 +261,15 @@ func (f *Fetcher) fetchFuwalete(ctx context.Context, slug string) (Fetched, erro
 		return Fetched{}, err
 	}
 	return f.fromFuwalete(g), nil
+}
+
+// fetchAsahi は朝日新聞の中継から .kif を取る（保存はしない）。
+func (f *Fetcher) fetchAsahi(ctx context.Context, id string) (Fetched, error) {
+	g, err := f.asahi.FetchGame(ctx, id)
+	if err != nil {
+		return Fetched{}, err
+	}
+	return f.fromAsahi(g), nil
 }
 
 // resolveRyuohInput は入力（対局ページ URL / 棋譜ビューア URL / 棋譜 ID）を

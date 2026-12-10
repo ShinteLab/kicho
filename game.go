@@ -100,6 +100,15 @@ func (f *Fetcher) fromShogiLive(g *scrape.LiveKifu) Fetched {
 	return got
 }
 
+// fromAsahi は朝日新聞の中継の .kif を Fetched にする（連盟と同じく原本のまま運ぶ）。
+func (f *Fetcher) fromAsahi(g *scrape.LiveKifu) Fetched {
+	got := fromDocument(g.Doc, format.KIF, store.SourceAsahi, "", g.KIF, g.Encoding)
+	got.SourceID = g.SourceID
+	// 諸元: どこから取ったか。中継ページは回ごとに中身が入れ替わるので .kif の URL（`Asahi.KifuURL`）。
+	got.SourceURL = f.asahi.KifuURL(g.SourceID)
+	return got
+}
+
 // fromShogiDB2 は将棋DB2 の棋譜を Fetched にする。
 //
 // 読売と同じく**構造化データから組み立てた KIF が原本**（サイトの KIF は
