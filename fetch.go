@@ -55,7 +55,10 @@ func NewFetcher(opts ...Option) *Fetcher {
 // MinFetchInterval は同じ棋譜を中継サイトへ取りに行く最短の間隔（0 なら毎回取りに行く）。
 func (f *Fetcher) MinFetchInterval() time.Duration { return f.fuwalete.MinInterval }
 
-// Fetch は棋譜を取得する（**保存はしない**）。
+// Fetch は棋譜を 1 局取得する（**保存はしない**）。
+//
+// ⚠️ **使う側の「取得」は FetchAll を呼ぶこと。** 1 ページに複数の対局を並べる中継
+// （朝日新聞）の URL を渡すと、ここでは表示される 1 局しか返らない。
 //
 // 取得元は入力から判別する。**判別はここだけが知っていること**で、
 // 呼び出し側に「どのサイトならどちら」を書かせない。
@@ -123,6 +126,65 @@ func (f *Fetcher) Fetch(ctx context.Context, input string) (Fetched, error) {
 		return Fetched{}, err
 	}
 	return f.fetchRyuoh(ctx, id)
+}
+
+// FetchedAll は FetchAll の結果。
+type FetchedAll struct {
+	// Games は取れた棋譜（ページに並ぶ順）。1 局ずつ Fetch で取ったものと同じ形で、
+	// 更新（Refresh）・保存（Save）・追跡（Watch）も 1 局ずつ。
+	Games []Fetched
+	// Skipped は取れなかった局と理由（"決勝 伊藤匠二冠 − 藤井聡太名人・竜王: 対局中の棋譜は…"）。
+	// 1 ページに複数局を並べる中継で、対局中などで取れなかった局。**取れた局があればエラーにしない。**
+	Skipped []string
+}
+
+// FetchAll は入力が指す棋譜を全部取る（**保存はしない**）。
+//
+// 1 ページに複数の対局を並べる中継（朝日新聞の中継ページ）なら、ページに並ぶ局を全部取る
+// （ページを開いたときに表示される開催日の局。決勝・準決勝の 3 局など）。
+// それ以外の入力は Fetch と同じ 1 局。**使う側の「取得」はこちらを呼べば、どの入力でも同じに扱える。**
+//
+// 取れなかった局は Skipped に理由を残し、取れた局があればエラーにしない。
+// 1 局も取れなければエラー。サイトへは 1 局ずつ順に取りに行く（同時に投げない）。
+func (f *Fetcher) FetchAll(ctx context.Context, input string) (FetchedAll, error) {
+	in := strings.TrimSpace(input)
+	if !scrape.IsAsahiURL(in) {
+		got, err := f.Fetch(ctx, in)
+		if err != nil {
+			return FetchedAll{}, err
+		}
+		return FetchedAll{Games: []Fetched{got}}, nil
+	}
+
+	refs, err := f.asahi.ResolveGames(ctx, in)
+	if err != nil {
+		return FetchedAll{}, err
+	}
+	var all FetchedAll
+	for _, r := range refs {
+		if r.Err != nil {
+			all.Skipped = append(all.Skipped, r.Err.Error())
+			continue
+		}
+		got, err := f.fetchAsahi(ctx, r.ID)
+		if err != nil {
+			// ⚠️ 呼び出し側の取り消し・期限切れは局の事情ではないので、残りを「取れなかった」にしない。
+			if ctx.Err() != nil {
+				return FetchedAll{}, ctx.Err()
+			}
+			label := r.Label
+			if label == "" {
+				label = r.ID
+			}
+			all.Skipped = append(all.Skipped, label+": "+err.Error())
+			continue
+		}
+		all.Games = append(all.Games, got)
+	}
+	if len(all.Games) == 0 {
+		return FetchedAll{}, fmt.Errorf("取れる対局がありません: %s", strings.Join(all.Skipped, " / "))
+	}
+	return all, nil
 }
 
 // Refresh は取得済みの棋譜を取り直す（**保存はしない**）。

@@ -11,7 +11,7 @@ ikkyoku（`../ikkyoku`）が `kicho.Library` などを直接 import している
 ## ikkyoku が使っているもの
 
 - `kicho.Open(dbPath, logger)` と `Library` のメソッド（蔵書・保存・取り込み・仮の一覧）
-- `kicho.NewFetcher()` の `Fetch` / `Refresh`（**DB を開かずに取得する**。`ikkyoku/app/kifufetch.go`）
+- `kicho.NewFetcher()` の `Fetch` / `FetchAll` / `Refresh`（**DB を開かずに取得する**。`ikkyoku/app/kifufetch.go`）
 - `Fetched` / `RefetchableURL` / `MaxSearchRows` / sentinel エラー（`ErrEmptyKifu` など）
 - `store` の型（`Record` / `Query` / `Watch` / `MinTrigramLen` / `ErrNotFound` / `ErrSchemaTooNew`）
 
