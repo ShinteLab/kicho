@@ -49,3 +49,9 @@
 
 - **認証なし。** `0.0.0.0` で待ち受けると LAN に公開される（UI で警告を出している）。
   付けるなら `httpapi` に入れる
+
+## 依存
+
+- [ ] `_cmd/kicho/frontend` の `npm audit` が high を 2 件出す（2026-12-13）。lock の `vite` 8.1.5（`launch-editor` ほか）と
+  `source-map-js` 1.2.1。どちらも開発用のサーバ・ビルド側で、exe には入らない。`npm audit fix` で上がるかを見て、
+  上げたら `npm run build` と画面を確かめる（ikkyoku の frontend は 0 件）
