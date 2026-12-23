@@ -257,8 +257,9 @@ var (
 	// 詰みが見つかると評価値の欄が「詰みまでの手数」になる("102手　▲勝23手　△同銀")。
 	// ⚠️ 欄も手番記号で始まるので、評価値として先に食べないと指し手に読まれる。
 	fuwaleteMoveLine = regexp.MustCompile(`^(\d+)手[\s　]+(?:(?:\d*%|[▲△☗☖]勝[0-9０-９]+手)[\s　]+)?([▲△☗☖].*)$`)
-	// fuwaleteEndLine は終局の行("△投了　18時8分")。
-	fuwaleteEndLine = regexp.MustCompile(`^[▲△☗☖]([^\s　]+)`)
+	// fuwaleteEndLine は終局の行("△投了　18時8分")。手番記号の代わりに "▶" で書かれることもある
+	// ("▶投了　18時59分"・"▶千日手　19時37分")。終局名かどうかは kifu.TerminalMarker で見る("▶PR◀" もある)。
+	fuwaleteEndLine = regexp.MustCompile(`^[▲△☗☖▶]([^\s　]+)`)
 	fuwaleteBlack   = regexp.MustCompile(`先手[▲☗]([^\s　]+)`)
 	fuwaleteWhite   = regexp.MustCompile(`後手[△☖]([^\s　]+)`)
 	fuwaleteLimit   = regexp.MustCompile(`持ち時間[：:][\s　]*([^\s　]+)`)

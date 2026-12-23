@@ -25,6 +25,8 @@ import (
 //	                              指し直し局の 87 手目が「▲65角26歩」(付記の前の空白が抜けている)
 //	fuwalete_post_mate.json     … 羽生–石井戦(順位戦 B2。2026-11-19 に取得)。117 手で投了。
 //	                              102 手目から評価値の欄が「▲勝23手」(詰みまでの手数)になる
+//	fuwalete_post_endmark.json  … 豊島–藤本戦(王位戦 予選決勝。2026-12-24 に取得)。137 手で投了。
+//	                              終局の行が「△投了」ではなく「▶投了」
 
 // fuwaleteServer は REST API の posts / pages を返すテスト用サーバを立てる。
 // pages は slug → 応答(JSON の配列)。
@@ -322,6 +324,48 @@ func TestFuwaleteMateColumn(t *testing.T) {
 	if strings.Contains(kif, "盤に当てられない") || !strings.Contains(kif, "118 投了") {
 		t.Errorf("投了まで読めていない:\n%s", kif)
 	}
+}
+
+// 終局の行が手番記号ではなく「▶」で書かれていても終局として読む。
+func TestFuwaleteEndMarkTriangle(t *testing.T) {
+	body := readTestdata(t, "fuwalete_post_endmark.json")
+	for _, end := range []string{"投了", "千日手"} {
+		t.Run(end, func(t *testing.T) {
+			b := body
+			if end != "投了" {
+				b = editContent(t, body, func(c string) string {
+					return strings.Replace(c, "&#x25b6;投了", "&#x25b6;"+end, 1)
+				})
+			}
+			s := fuwaleteServer(t, map[string]string{"toyo-377136": b}, nil)
+			g, err := s.FetchGame(context.Background(), "toyo-377136")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(g.Moves) != 137 || g.EndMark != end {
+				t.Fatalf("手数 = %d, EndMark = %q, want 137 / %s", len(g.Moves), g.EndMark, end)
+			}
+			kif := toKIF(t, g)
+			if strings.Contains(kif, "盤に当てられない") || !strings.Contains(kif, "138 "+end) {
+				t.Errorf("%sまで読めていない:\n%s", end, kif)
+			}
+		})
+	}
+
+	// 広告の見出し「▶PR◀」は終局ではない。
+	t.Run("PR", func(t *testing.T) {
+		b := editContent(t, body, func(c string) string {
+			return strings.Replace(c, "&#x25b6;投了　18時59分", "&#x25b6;PR&#x25c0;", 1)
+		})
+		s := fuwaleteServer(t, map[string]string{"toyo-377136": b}, nil)
+		g, err := s.FetchGame(context.Background(), "toyo-377136")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Finished() {
+			t.Fatalf("EndMark = %q, want 空", g.EndMark)
+		}
+	})
 }
 
 func TestFuwaleteMoveText(t *testing.T) {
