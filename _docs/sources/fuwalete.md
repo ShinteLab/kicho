@@ -61,8 +61,8 @@ var url = "https://fuwalete.com/q22b/"; var div = document.getElementById('liste
 | `habu-367608` | 順位戦 B2 石井健太郎（先）–羽生善治。117 手で後手投了（2026-11-19 に取得） | **102 手目から評価値の欄が `▲勝23手`**（詰み筋。117 手目は `▲勝8手`）。欄を評価値として読めば投了まで割り出せる |
 | `toyo-377136` | 王位戦 予選決勝 藤本渚（先）–豊島将之。137 手で後手投了（2026-12-24 に取得） | **終局の行が `▶投了　18時59分`**（手番記号ではなく `▶`）。誤記は無く投了まで割り出せる |
 
-`scrape/testdata/fuwalete_*.json` が REST API の応答そのまま（`fuwalete_post_rematch.json` と
-`fuwalete_post_mate.json` は 2026-11-19、`fuwalete_post_endmark.json` は 2026-12-24、ほかは 2026-11-18）。
+`scrape/testdata/fuwalete_*.json` は、REST API の応答と同じ形で作った架空の対局（実際の記事は置かない）。
+上の表の癖（誤記・指し直し・`▲勝23手`・`▶投了` など）を写してある。
 
 指し直しのある記事の並び（新しい手が上）:
 
