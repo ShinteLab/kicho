@@ -55,3 +55,8 @@
 - [ ] `_cmd/kicho/frontend` の `npm audit` が high を 2 件出す（2026-12-13）。lock の `vite` 8.1.5（`launch-editor` ほか）と
   `source-map-js` 1.2.1。どちらも開発用のサーバ・ビルド側で、exe には入らない。`npm audit fix` で上がるかを見て、
   上げたら `npm run build` と画面を確かめる（ikkyoku の frontend は 0 件）
+
+## 版の管理（2026-12-20）
+
+- Wails のアプリなのに版の仕組みが無い（config.yml・package.json が 0.0.1 / 0.0.0 のまま、タグも無い）。リリースや配布をするときに、
+  wails3 スキルの標準の `_cmd/build.go` を入れる（`references/build-go.md`、ひな形は `templates/`）。GitHub で配るなら release.yml も
