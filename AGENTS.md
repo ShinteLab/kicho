@@ -86,9 +86,10 @@ go run ./_cmd/build.go dist            # 配布物の zip を dist/ に作る
 go run ./_cmd/build.go audit           # npm audit fix → package.json と lock だけコミット（-check は見るだけ）
 ```
 
-- 版の唯一の正は `_cmd/kicho/version`。⚠️ **手で書き換えないこと**（ほかのビルド情報とずれる）
-- ⚠️ **タグ（`v`+版）は、kicho をライブラリとして引く側（ikkyoku）の版でもある。** アプリとライブラリで版を分けない。
-  ライブラリだけを直したときも `deploy` で出す（手でタグだけ打つと `version` が置いていかれる）。
+- **版はライブラリ kicho の版**で、唯一の正は `_cmd/version`（`kicho.Version()` が返す）。`_cmd/kicho` は動作確認用の
+  アプリで、自分の版を持たずに同じ版を名乗る。⚠️ **手で書き換えないこと**（アプリのビルド情報とずれる）
+- ⚠️ **タグ（`v`+版）は、ikkyoku などが `go get` で引く版になる。** アプリを触っていなくても `deploy` で出す
+  （手でタグだけ打つと `_cmd/version` が置いていかれる）。
   公開 API を変えたなら、`deploy` の前に `.\check-consumers.ps1` を流す
 - `deploy` は push しない。使う側が取りに行くのは、コミットとタグを push してから
 - コピー先は git 管理外の `_cmd/local.env` に書く（`DEPLOY_DEST=D:/Program Files/kicho`）。その場で変えるなら `-dest`

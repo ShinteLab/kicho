@@ -27,6 +27,9 @@
 // (a worktree's node_modules is a junction to the main checkout; npm install replaces it with a real directory. See worktreeBuild).
 //
 // Standard library only (it runs with go run, so it must not add module dependencies).
+//
+// kicho: 元は wails3 スキルのひな形（templates/build.go）。ひな形から変えた所には「kicho:」を付けてある:
+//   - 版はライブラリのもので、アプリの外（_cmd/version）に置く。アプリごとの version は無い
 
 package main
 
@@ -53,8 +56,9 @@ import (
 // ★ Only this block changes per repository
 
 const (
-	// 版の唯一の正。タグ（v+版）は kicho をライブラリとして引く側の版でもある（アプリとライブラリで版を分けない）
-	versionFile = "_cmd/kicho/version"
+	// 版の唯一の正。ライブラリ kicho の版で、ルートの version.go が埋め込む（kicho.Version）。
+	// _cmd/kicho は動作確認用のアプリで、自分の版を持たずにこれを名乗る
+	versionFile = "_cmd/version"
 	// zip の名前とコミットのメッセージに使う名前
 	repoName = "kicho"
 	// CI（release.yml）が無いので、deploy がビルドとコピーのあとに手元でタグを打つ（push しない）
@@ -1248,7 +1252,7 @@ func fileExists(p string) bool {
 
 // existingBuildInfoFiles are the build-info files of all apps that exist (relative to the root)
 func existingBuildInfoFiles() []string {
-	var files []string
+	files := []string{versionFile} // kicho: アプリの外にあるので、buildInfoFiles では拾えない
 	for _, a := range apps {
 		for _, f := range buildInfoFiles {
 			p := filepath.ToSlash(filepath.Join(a.Dir, f))

@@ -32,14 +32,15 @@ go build -o bin/kicho.exe .            # または wails3 build / wails3 dev
 
 版上げ・常用の場所へのコピー・タグ打ちは `_cmd/build.go`（ルートの `AGENTS.md`）。
 
-ログに出す版は `displayVersion()`（`appversion.go`）。ビルドのたびに `build/<OS>/Taskfile.yml` の
+このアプリは自分の版を持たず、ライブラリの版（`kicho.Version()`）を名乗る。
+ログに出すのは `displayVersion()`（`appversion.go`）。ビルドのたびに `build/<OS>/Taskfile.yml` の
 `BUILD_INFO` が `build.go ldflags` を呼んで埋め込む。
 
-| ビルド | 表示（`version` が 0.9.1 で、タグ `v0.9.1` があるとき） |
+| ビルド | 表示（`_cmd/version` が 0.9.1 で、タグ `v0.9.1` があるとき） |
 |---|---|
 | `wails3 dev` | `0.9.2+DEV` |
 | `build.go install` | `0.9.2+Local` |
-| `build.go deploy`・`dist`・素の `wails3 build` | `0.9.1`（`version` のまま） |
+| `build.go deploy`・`dist`・素の `wails3 build` | `0.9.1`（`_cmd/version` のまま） |
 
 会社名・説明などは `build/config.yml` を直して `build.go sync`。各 OS のファイル（`info.json`・`Info.plist` など）を
 直接直しても、次の版上げで上書きされる。
