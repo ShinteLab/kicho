@@ -143,3 +143,9 @@ wails3 build      # bin/ にできる
 ```
 
 開発の決まりごとは [AGENTS.md](AGENTS.md)、これからやることは [TODO.md](TODO.md) にあります。
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+対象はこのリポジトリのコードです。取得した棋譜や記事など、外部サイトのデータは含みません。
