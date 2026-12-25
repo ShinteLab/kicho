@@ -1,15 +1,17 @@
 {
 	"fixed": {
-		"file_version": "0.1.0"
+		"file_version": "0.9.1",
+		"product_version": "0.9.1"
 	},
 	"info": {
-		"0000": {
-			"ProductVersion": "0.1.0",
-			"CompanyName": "shinte",
+		"0409": {
+			"FileVersion": "0.9.1",
+			"ProductVersion": "0.9.1",
+			"CompanyName": "ShinteLab",
 			"FileDescription": "kicho - 棋帳",
-			"LegalCopyright": "© 2026, My Company",
+			"LegalCopyright": "(c) 2026, ShinteLab",
 			"ProductName": "kicho",
-			"Comments": "This is a comment"
+			"Comments": "Fetch, store and serve shogi game records"
 		}
 	}
 }

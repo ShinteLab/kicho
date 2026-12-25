@@ -55,6 +55,7 @@ Wails 依存を `_cmd/kicho/`（ネストモジュール `kicho-app`）に閉じ
 | `format/` | 形式変換の登録口 |
 | `settings/` | 設定の永続化と保存先パスの解決 |
 | `_cmd/kicho/` | Wails3 アプリ |
+| `_cmd/build.go` | 版上げ・ビルド・インストール・タグ打ち（1 ファイル・標準ライブラリだけ） |
 
 保存先は `os.UserConfigDir()/kicho/`（`kicho.db` と `settings.json`）。
 
@@ -68,6 +69,33 @@ go test ./...                     # _cmd 配下は対象外（アンダースコ
 ```
 
 Wails アプリのビルドは `_cmd/kicho/AGENTS.md`。
+
+### 版上げ・インストール・リリース（`_cmd/build.go`）
+
+どこから呼んでもリポジトリのルートに移って動く。
+
+```powershell
+go run ./_cmd/build.go version -all    # 今の版・タグの有無・上がる先
+go run ./_cmd/build.go install         # 試しに入れる: ビルド → 起動中のものを止める → コピー（版もタグもそのまま）
+go run ./_cmd/build.go deploy          # 出す: 版上げ → ビルド情報だけコミット → ビルド → コピー → v+版のタグ
+go run ./_cmd/build.go deploy minor    # minor を上げて出す（major・1.2.3 も）
+go run ./_cmd/build.go versionup       # 版上げとコミットだけ（タグは打たない。あとの deploy は同じ版で出す）
+go run ./_cmd/build.go sync            # 版を上げずにビルド情報を作り直す（コミットしない）
+go run ./_cmd/build.go check           # ビルド情報が version にそろっているか
+go run ./_cmd/build.go dist            # 配布物の zip を dist/ に作る
+go run ./_cmd/build.go audit           # npm audit fix → package.json と lock だけコミット（-check は見るだけ）
+```
+
+- 版の唯一の正は `_cmd/kicho/version`。⚠️ **手で書き換えないこと**（ほかのビルド情報とずれる）
+- ⚠️ **タグ（`v`+版）は、kicho をライブラリとして引く側（ikkyoku）の版でもある。** アプリとライブラリで版を分けない。
+  ライブラリだけを直したときも `deploy` で出す（手でタグだけ打つと `version` が置いていかれる）。
+  公開 API を変えたなら、`deploy` の前に `.\check-consumers.ps1` を流す
+- `deploy` は push しない。使う側が取りに行くのは、コミットとタグを push してから
+- コピー先は git 管理外の `_cmd/local.env` に書く（`DEPLOY_DEST=D:/Program Files/kicho`）。その場で変えるなら `-dest`
+- `deploy` は記録していない変更があると、版を上げる前に止まる。途中で失敗したら版上げのコミットを取り消す
+- `package-lock.json` がビルドで書き換わっていると `versionup`・`deploy`・`audit` が止まる。
+  意図した変更ならコミットし、そうでなければ `git checkout -- <パス>` で戻す
+- ⚠️ `install`・`deploy`・`dist`・`audit` は worktree では動かない。本体のチェックアウトで打つ
 
 ## 棋譜の入り口は9つ
 

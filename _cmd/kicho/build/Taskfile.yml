@@ -178,15 +178,8 @@ tasks:
     run: once
     deps:
       - task: go:mod:tidy
-    sources:
-      - "**/*.[jt]s"
-      - exclude: frontend/**/*
-      - frontend/bindings/**/*  # Rerun when switching between dev/production mode causes changes in output
-      - "**/*.go"
-      - go.mod
-      - go.sum
-    generates:
-      - frontend/bindings/**/*
+    # sources・generates は書かず、毎回作り直す。sources はこのディレクトリの中しか見ないので、
+    # replace で読んでいるルートのパッケージ（kicho・store など）だけが変わったときに古いまま残る
     cmds:
       - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i
 

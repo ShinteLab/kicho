@@ -3,11 +3,11 @@ Version=1.0
 Name=kicho
 Comment=kicho - 棋帳
 # The Exec line includes %u to pass the URL to the application
-Exec=/usr/local/bin/kicho.exe %u
+Exec=/usr/local/bin/kicho %u
 Terminal=false
 Type=Application
-Icon=kicho.exe
+Icon=kicho
 Categories=Utility;
-StartupWMClass=kicho.exe
+StartupWMClass=kicho
 
  

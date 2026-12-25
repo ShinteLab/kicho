@@ -22,6 +22,7 @@ func main() {
 		Level: slog.LevelInfo,
 	}))
 	slog.SetDefault(logger)
+	logger.Info("kicho を起動します", "version", displayVersion(), "commit", buildCommit)
 
 	// 棋譜 DB を開く(既定は os.UserConfigDir()/kicho/kicho.db)。
 	lib, err := kicho.Open("", logger)
