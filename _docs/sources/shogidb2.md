@@ -22,8 +22,7 @@
 4. `["1","2","lv:<id>","event",{"type":"click","event":"kif","value":{}}]`
    → ref `"2"` の `phx_reply` の `response.diff.e` に `["kif",{"data":{…}}]`
 
-`scrape/testdata/shogidb2_kif_reply.json` が実際の応答（ALSOK杯第76期王将戦 挑戦者決定リーグ戦
-伊藤匠二冠 vs 郷田真隆九段）。
+`scrape/testdata/shogidb2_kif_reply.json` は、この応答と同じ形で作った架空の対局（実際の応答は置かない）。
 
 ## data から KIF へ
 

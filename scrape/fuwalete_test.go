@@ -15,18 +15,22 @@ import (
 	"github.com/ShinteLab/kicho/format"
 )
 
-// testdata は実サイトの REST API の応答そのまま(2026-11-18 に取得)。
+// testdata は REST API の応答と同じ形で作った**架空の対局**(指し手は乱数で選んだ合法手、
+// 対局者・棋戦・解説も架空)。実サイトの記事を取ってきて置かないこと(再配布になる)。
+// 実サイトで見つけた書き方の癖を写してある:
 //
-//	fuwalete_post_finished.json … 伊藤–永瀬戦(王将戦 挑決L。投了まで。74 手目に誤記がある)
-//	fuwalete_post_live.json     … 豊島–広瀬戦(順位戦 A級。対局中。記事に 37 手)
+//	fuwalete_post_finished.json … 甲野–乙川戦。97 手で投了。74 手目に誤記がある
+//	fuwalete_post_live.json     … 丙山–丁田戦。対局中。記事に 37 手
 //	fuwalete_live_page.json     … 対局中の記事が読み込む枠(/q22b/)。見出しだけで手はまだ無い
-//	fuwalete_post_rematch.json  … 豊島–広瀬戦の終局後(2026-11-19 に取得)。87 手で千日手、
-//	                              指し直し局が 114 手で投了。1 つの記事に 2 局が並ぶ。
-//	                              指し直し局の 87 手目が「▲65角26歩」(付記の前の空白が抜けている)
-//	fuwalete_post_mate.json     … 羽生–石井戦(順位戦 B2。2026-11-19 に取得)。117 手で投了。
-//	                              102 手目から評価値の欄が「▲勝23手」(詰みまでの手数)になる
-//	fuwalete_post_endmark.json  … 豊島–藤本戦(王位戦 予選決勝。2026-12-24 に取得)。137 手で投了。
-//	                              終局の行が「△投了」ではなく「▶投了」
+//	fuwalete_post_rematch.json  … 丙山–丁田戦の終局後。87 手で千日手、指し直し局が 114 手で投了。
+//	                              1 つの記事に 2 局が並ぶ。指し直し局の 87 手目が「▲24銀26歩」
+//	                              (付記の前の空白が抜けている)
+//	fuwalete_post_mate.json     … 戊谷–己村戦。117 手で投了。102 手目から評価値の欄が
+//	                              「▲勝23手」(詰みまでの手数)になる
+//	fuwalete_post_endmark.json  … 庚島–辛崎戦。137 手で投了。終局の行が「△投了」ではなく
+//	                              「▶投了」
+//
+// 記事の slug は URL の形の例で、中身とは関係ない。
 
 // fuwaleteServer は REST API の posts / pages を返すテスト用サーバを立てる。
 // pages は slug → 応答(JSON の配列)。
@@ -106,12 +110,12 @@ func TestFuwaleteKeepsEveryMoveDespiteTypo(t *testing.T) {
 	if len(g.Moves) != 97 || g.EndMark != "投了" {
 		t.Fatalf("手数 = %d, EndMark = %q, want 97 / 投了(サイトに書かれたまま)", len(g.Moves), g.EndMark)
 	}
-	if got := g.Moves[73].Text; got != "△８九飛" {
-		t.Errorf("74 手目 = %q, want 誤記のまま △８九飛", got)
+	if got := g.Moves[73].Text; got != "△９四歩" {
+		t.Errorf("74 手目 = %q, want 誤記のまま △９四歩", got)
 	}
 
 	ki2 := g.KI2()
-	for _, line := range []string{"▲５五金", "△８九飛", "▲同　玉", "まで97手で先手の勝ち"} {
+	for _, line := range []string{"▲９三歩", "△９四歩", "▲同　銀", "まで97手で先手の勝ち"} {
 		if !strings.Contains(ki2, line) {
 			t.Errorf("KI2 に %q が無い", line)
 		}
@@ -122,19 +126,18 @@ func TestFuwaleteKeepsEveryMoveDespiteTypo(t *testing.T) {
 	}
 
 	kif := toKIF(t, g)
-	if !strings.Contains(kif, "*74 手目「△８九飛」を盤に当てられないため、73 手目までです") {
+	if !strings.Contains(kif, "*74 手目「△９四歩」を盤に当てられないため、73 手目までです") {
 		t.Errorf("KIF の先頭に止まった理由が無い:\n%s", kif[:400])
 	}
-	if !strings.Contains(kif, "73 同　玉(58)") || strings.Contains(kif, "\n74 ") || strings.Contains(kif, "投了") {
+	if !strings.Contains(kif, "73 ２七銀打(00)") || strings.Contains(kif, "\n74 ") || strings.Contains(kif, "投了") {
 		t.Errorf("KIF が 73 手目で止まっていない")
 	}
 }
 
 func TestFuwaleteFinishedGame(t *testing.T) {
-	// 74 手目の誤記を直した版(△89飛 → △29飛)。8九には先手の桂がいて、76 手目の
-	// △89飛成 は 2九から来ている。
+	// 74 手目の誤記を直した版(△94歩 → △14歩)。
 	body := editContent(t, readTestdata(t, "fuwalete_post_finished.json"), func(c string) string {
-		return strings.Replace(c, "74手　86%　△89飛", "74手　86%　△29飛", 1)
+		return strings.Replace(c, "74手　74%　△94歩", "74手　74%　△14歩", 1)
 	})
 	s := fuwaleteServer(t, map[string]string{"ito-365549": body}, nil)
 	g, err := s.FetchGame(context.Background(), "ito-365549")
@@ -142,14 +145,14 @@ func TestFuwaleteFinishedGame(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if g.SourceID != "ito-365549" || g.Event != "王将戦 挑決L" {
+	if g.SourceID != "ito-365549" || g.Event != "架空戦 挑決L" {
 		t.Errorf("SourceID = %q, Event = %q", g.SourceID, g.Event)
 	}
-	// 見出しは「後手△伊藤叡王　先手▲永瀬九段」。題のフルネームに直す。
-	if g.Black != "永瀬拓矢" || g.White != "伊藤匠" {
+	// 見出しは「後手△乙川王者　先手▲甲野九段」。題のフルネームに直す。
+	if g.Black != "甲野一郎" || g.White != "乙川二郎" {
 		t.Errorf("先手 = %q, 後手 = %q", g.Black, g.White)
 	}
-	if want := time.Date(2026, 11, 6, 10, 0, 0, 0, jst); !g.StartedAt.Equal(want) {
+	if want := time.Date(2031, 4, 5, 10, 0, 0, 0, jst); !g.StartedAt.Equal(want) {
 		t.Errorf("StartedAt = %v, want %v", g.StartedAt, want)
 	}
 	if g.TimeLimit != 4*time.Hour {
@@ -164,12 +167,12 @@ func TestFuwaleteFinishedGame(t *testing.T) {
 		"1 ２六歩(27)",
 		"10 ７七角成(22)",
 		"11 同　銀(88)",
-		"74 ２九飛打(00)",
-		"76 ８九飛成(29)",
-		"87 ５三銀成(62)",
-		"97 ５五金打(00)",
+		"74 １四歩打(00)",
+		"76 同　歩(85)",
+		"88 ８七歩成(86)",
+		"97 ９三歩打(00)",
 		"98 投了",
-		"*先手勝勢　寄せ合いで先手が速い", // 70 手目の解説
+		"*先手よし　70手目の解説です",
 	} {
 		if !strings.Contains(kif, line) {
 			t.Errorf("KIF に %q が無い", line)
@@ -187,8 +190,8 @@ func TestFuwaleteFinishedGame(t *testing.T) {
 // 手数が欠けていたら置き場("△？")を入れ、そこから先の手も残す。
 func TestFuwaleteGapPlaceholder(t *testing.T) {
 	body := editContent(t, readTestdata(t, "fuwalete_post_finished.json"), func(c string) string {
-		c = strings.Replace(c, "74手　86%　△89飛", "74手　86%　△29飛", 1)
-		return strings.Replace(c, "50手　51%　△同歩<br>", "", 1)
+		c = strings.Replace(c, "74手　74%　△94歩", "74手　74%　△14歩", 1)
+		return strings.Replace(c, "50手　62%　△11銀<br>", "", 1)
 	})
 	s := fuwaleteServer(t, map[string]string{"ito-365549": body}, nil)
 	g, err := s.FetchGame(context.Background(), "ito-365549")
@@ -219,7 +222,7 @@ func TestFuwaleteLiveGame(t *testing.T) {
 		if len(g.Moves) != 37 || g.Finished() {
 			t.Fatalf("手数 = %d, EndMark = %q", len(g.Moves), g.EndMark)
 		}
-		if g.Black != "豊島将之" || g.White != "広瀬章人" || g.Event != "順位戦 A級" {
+		if g.Black != "丙山三郎" || g.White != "丁田四郎" || g.Event != "架空戦 A級" {
 			t.Errorf("先手 = %q, 後手 = %q, 棋戦 = %q", g.Black, g.White, g.Event)
 		}
 		if g.TimeLimit != 6*time.Hour {
@@ -230,32 +233,32 @@ func TestFuwaleteLiveGame(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(kif, "37 ３六歩(37)") || strings.Contains(kif, "盤に当てられない") {
+		if !strings.Contains(kif, "37 ８七銀(78)") || strings.Contains(kif, "盤に当てられない") {
 			t.Errorf("ライブ経路の KIF:\n%s", kif)
 		}
 	})
 
 	t.Run("枠の新しい手を足す", func(t *testing.T) {
 		page := editContent(t, livePage, func(c string) string {
-			return c + "<p class=\"wp-block-paragraph\">38手　50%　△44歩</p>"
+			return c + "<p class=\"wp-block-paragraph\">38手　50%　△82飛</p>"
 		})
 		s := fuwaleteServer(t, map[string]string{"toyo-367599": post}, map[string]string{"q22b": page})
 		g, err := s.FetchGame(context.Background(), "toyo-367599")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(g.Moves) != 38 || g.Moves[37].Text != "△４四歩" {
+		if len(g.Moves) != 38 || g.Moves[37].Text != "△８二飛" {
 			t.Fatalf("手数 = %d, 最後 = %+v", len(g.Moves), g.Moves[len(g.Moves)-1])
 		}
-		if kif := toKIF(t, g); !strings.Contains(kif, "38 ４四歩(43)") {
+		if kif := toKIF(t, g); !strings.Contains(kif, "38 ８二飛(62)") {
 			t.Errorf("KIF に 38 手目が無い")
 		}
 	})
 
 	t.Run("枠が別の対局なら使わない", func(t *testing.T) {
 		page := editContent(t, livePage, func(c string) string {
-			c = strings.Replace(c, "後手△広瀬九段　先手▲豊島九段", "後手△羽生九段　先手▲石井七段", 1)
-			return c + "<p class=\"wp-block-paragraph\">38手　50%　△44歩</p>"
+			c = strings.Replace(c, "後手△丁田九段　先手▲丙山九段", "後手△戊谷九段　先手▲己村七段", 1)
+			return c + "<p class=\"wp-block-paragraph\">38手　50%　△82飛</p>"
 		})
 		s := fuwaleteServer(t, map[string]string{"toyo-367599": post}, map[string]string{"q22b": page})
 		g, err := s.FetchGame(context.Background(), "toyo-367599")
@@ -278,23 +281,23 @@ func TestFuwaleteRematch(t *testing.T) {
 	if len(g.Moves) != 114 || g.EndMark != "投了" {
 		t.Fatalf("手数 = %d, EndMark = %q, want 114 / 投了", len(g.Moves), g.EndMark)
 	}
-	// 千日手局は先手が豊島、指し直し局は先手が広瀬。
-	if g.Black != "広瀬章人" || g.White != "豊島将之" {
+	// 千日手局は先手が丙山、指し直し局は先手が丁田。
+	if g.Black != "丁田四郎" || g.White != "丙山三郎" {
 		t.Errorf("先手 = %q, 後手 = %q", g.Black, g.White)
 	}
 	if g.TimeLimit != 6*time.Hour {
 		t.Errorf("TimeLimit = %v", g.TimeLimit)
 	}
 	// 指し直し局であることは棋戦名に付ける(KI2 の「棋戦：」にも出る)。
-	if g.Event != "順位戦 A級（指し直し）" {
+	if g.Event != "架空戦 A級（指し直し）" {
 		t.Errorf("Event = %q", g.Event)
 	}
-	if !strings.Contains(g.KI2(), "棋戦：順位戦 A級（指し直し）") {
+	if !strings.Contains(g.KI2(), "棋戦：架空戦 A級（指し直し）") {
 		t.Errorf("KI2 の棋戦に指し直しが無い:\n%s", g.KI2()[:200])
 	}
-	// 「▲65角26歩」の 26歩 は空白の抜けた付記。
-	if got := g.Moves[86].Text; got != "▲６五角" {
-		t.Errorf("87 手目 = %q, want ▲６五角", got)
+	// 「▲24銀26歩」の 26歩 は空白の抜けた付記。
+	if got := g.Moves[86].Text; got != "▲２四銀" {
+		t.Errorf("87 手目 = %q, want ▲２四銀", got)
 	}
 	kif := toKIF(t, g)
 	if strings.Contains(kif, "盤に当てられない") || !strings.Contains(kif, "115 投了") {
@@ -312,10 +315,10 @@ func TestFuwaleteMateColumn(t *testing.T) {
 	if len(g.Moves) != 117 || g.EndMark != "投了" {
 		t.Fatalf("手数 = %d, EndMark = %q, want 117 / 投了", len(g.Moves), g.EndMark)
 	}
-	if g.Black != "石井健太郎" || g.White != "羽生善治" {
+	if g.Black != "己村六郎" || g.White != "戊谷五郎" {
 		t.Errorf("先手 = %q, 後手 = %q", g.Black, g.White)
 	}
-	for i, want := range map[int]string{102: "△同　銀", 103: "▲４一馬", 117: "▲７四桂"} {
+	for i, want := range map[int]string{102: "△同　玉", 103: "▲５五銀", 117: "▲同　成香"} {
 		if got := g.Moves[i-1].Text; got != want {
 			t.Errorf("%d 手目 = %q, want %q", i, got, want)
 		}

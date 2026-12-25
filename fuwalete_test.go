@@ -144,8 +144,8 @@ func TestFuwaleteSavesKI2WithErrorMark(t *testing.T) {
 	_, addr := lib.Server().Running()
 
 	body := httpGet(t, "http://"+addr+httpapi.KifuPath(rec.ID)+".kif")
-	if !strings.Contains(body, "*74 手目「△８九飛」を盤に当てられないため、73 手目までです") ||
-		!strings.Contains(body, "73 同　玉(58)") || strings.Contains(body, "投了") {
+	if !strings.Contains(body, "*74 手目「△９四歩」を盤に当てられないため、73 手目までです") ||
+		!strings.Contains(body, "73 ２七銀打(00)") || strings.Contains(body, "投了") {
 		t.Errorf("/kifu/{id}.kif:\n%s", body)
 	}
 	// 拡張子なしは原本（KI2）のまま。
