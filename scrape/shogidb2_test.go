@@ -13,12 +13,13 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-// shogiDB2ID は実サイトの対局(ALSOK杯第76期王将戦 挑戦者決定リーグ戦 伊藤匠二冠 vs 郷田真隆九段)。
-// testdata/shogidb2_kif_reply.json はこの対局で「KIF形式」を押したときの実際の応答
-// (2026-09-26 取得。LiveView の topic もそのときのもの)。
+// shogiDB2ID は対局ページの id の形の例。
+//
+// testdata/shogidb2_kif_reply.json は「KIF形式」を押したときの応答と同じ形で作った架空の対局
+// (指し手は乱数で選んだ合法手)。実サイトの応答を取ってきて置かないこと(再配布になる)。
 const shogiDB2ID = "3186d1e7f8f33242990b1e853f53250d443dbe25132936b005068009a201"
 
-const shogiDB2Topic = "lv:phx-GNi8g9H9uNSE27Yx"
+const shogiDB2Topic = "lv:phx-TESTTOPIC00000000000"
 
 // shogiDB2Page は対局ページの HTML(join に要るところだけ)。
 const shogiDB2Page = `<!DOCTYPE html>
@@ -27,7 +28,7 @@ const shogiDB2Page = `<!DOCTYPE html>
 <meta name="csrf-token" content="CSRF-TOKEN">
 <title>将棋DB2</title>
 </head><body>
-<div id="phx-GNi8g9H9uNSE27Yx" data-phx-main data-phx-session="SESSION-TOKEN" data-phx-static="STATIC-TOKEN">
+<div id="phx-TESTTOPIC00000000000" data-phx-main data-phx-session="SESSION-TOKEN" data-phx-static="STATIC-TOKEN">
 <div id="kifu-modal"><textarea></textarea></div>
 </div>
 </body></html>`
@@ -112,7 +113,7 @@ func newShogiDB2Server(t *testing.T) (*ShogiDB2, *db2Server) {
 	return &ShogiDB2{Client: &http.Client{Timeout: 5 * time.Second}, BaseURL: d.srv.URL}, d
 }
 
-// join → event → reply の往復で、実際の応答から 145 手＋投了の棋譜が組み上がること。
+// join → event → reply の往復で、応答から 145 手＋投了の棋譜が組み上がること。
 func TestShogiDB2FetchGame(t *testing.T) {
 	s, d := newShogiDB2Server(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -142,14 +143,14 @@ func TestShogiDB2FetchGame(t *testing.T) {
 		t.Errorf("SourceID = %q", g.SourceID)
 	}
 	// player1 が先手(サイトの KifExporter と同じ)。
-	if g.Black != "伊藤　匠 二冠" || g.White != "郷田真隆 九段" {
+	if g.Black != "甲野　一 二冠" || g.White != "乙川二郎 九段" {
 		t.Errorf("対局者 = %q / %q", g.Black, g.White)
 	}
-	if g.Event != "ALSOK杯第76期王将戦 挑戦者決定リーグ戦" || g.Place != "東京・将棋会館" || g.Handicap != "平手" {
+	if g.Event != "架空杯第99期架空戦 挑戦者決定リーグ戦" || g.Place != "架空・将棋会館" || g.Handicap != "平手" {
 		t.Errorf("棋戦 = %q, 場所 = %q, 手合割 = %q", g.Event, g.Place, g.Handicap)
 	}
 	// start_at は UTC。JST に直して持つ。
-	if got := g.StartedAt.Format("2006-01-02 15:04 MST"); got != "2026-09-25 10:00 JST" {
+	if got := g.StartedAt.Format("2006-01-02 15:04 MST"); got != "2031-09-25 10:00 JST" {
 		t.Errorf("StartedAt = %s", got)
 	}
 	if g.TimeLimit != 4*time.Hour {
@@ -164,14 +165,15 @@ func TestShogiDB2FetchGame(t *testing.T) {
 
 	kif := g.KIF()
 	for _, want := range []string{
-		"開始日時：2026/09/25 10:00:00",
-		"棋戦：ALSOK杯第76期王将戦 挑戦者決定リーグ戦",
+		"開始日時：2031/09/25 10:00:00",
+		"棋戦：架空杯第99期架空戦 挑戦者決定リーグ戦",
 		"持ち時間：各4時間",
-		"先手：伊藤　匠 二冠",
+		"先手：甲野　一 二冠",
 		"\n1 ２六歩(27)\n",
 		"\n10 ７七角成(22)\n", // CSA は "-2277UM"(成った手)
 		"\n11 同　銀(88)\n",
-		"\n145 ４四桂打(00)\n",
+		"\n144 ２七桂成(35)\n",
+		"\n145 ４三金打(00)\n",
 		"\n146 投了\n",
 	} {
 		if !strings.Contains(kif, want) {

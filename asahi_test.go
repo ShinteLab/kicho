@@ -129,9 +129,9 @@ func (s *asahiSite) RoundTrip(r *http.Request) (*http.Response, error) {
 // asahiDayInfo は 2 月 11 日（準決勝 2 局と決勝）だけの対局の一覧。final は決勝の欄。
 func asahiDayInfo(final string) string {
 	return `[{"event_group_id":"a19","event_group_disp":"1","event_list":[{"event_id":"a19_20260211","event_disp":"1","event_game_list":[
- {"game_id":"a19_20260211_1","game_name":["準決勝"],"game_disp_status":"1","game_player_a":["佐藤","天彦","九段","●"],"game_player_b":["藤井","聡太","名人・竜王","○"],"game_kifu_status":"fixed","game_kifu":["697ae0c278f23b5282104e60"]},
- {"game_id":"a19_20260211_2","game_name":["準決勝"],"game_disp_status":"1","game_player_a":["伊藤","匠","二冠","○"],"game_player_b":["阿部","健治郎","七段","●"],"game_kifu_status":"fixed","game_kifu":["697ae0c378f23b5282104e62"]},
- {"game_id":"a19_20260211_3","game_name":["決勝"],"game_disp_status":"selected","game_player_a":["伊藤","匠","二冠","○"],"game_player_b":["藤井","聡太","名人・竜王","●"],` + final + `}]}]}]`
+ {"game_id":"a19_20260211_1","game_name":["準決勝"],"game_disp_status":"1","game_player_a":["丙山","三郎","九段","●"],"game_player_b":["乙川","二郎","名人・竜王","○"],"game_kifu_status":"fixed","game_kifu":["697ae0c278f23b5282104e60"]},
+ {"game_id":"a19_20260211_2","game_name":["準決勝"],"game_disp_status":"1","game_player_a":["甲野","一郎","二冠","○"],"game_player_b":["丁田","四郎","七段","●"],"game_kifu_status":"fixed","game_kifu":["697ae0c378f23b5282104e62"]},
+ {"game_id":"a19_20260211_3","game_name":["決勝"],"game_disp_status":"selected","game_player_a":["甲野","一郎","二冠","○"],"game_player_b":["乙川","二郎","名人・竜王","●"],` + final + `}]}]}]`
 }
 
 const asahiFinalFixed = `"game_kifu_status":"fixed","game_kifu":["697ae0c59a8e5b0ee9e2bb95"]`
@@ -186,8 +186,8 @@ func TestFetchAllAsahiSkips(t *testing.T) {
 		t.Fatalf("games = %+v", all.Games)
 	}
 	if len(all.Skipped) != 2 ||
-		!strings.HasPrefix(all.Skipped[0], "準決勝 伊藤匠二冠 − 阿部健治郎七段: ") ||
-		!strings.Contains(all.Skipped[1], "対局中") || !strings.Contains(all.Skipped[1], "決勝 伊藤匠二冠") {
+		!strings.HasPrefix(all.Skipped[0], "準決勝 甲野一郎二冠 − 丁田四郎七段: ") ||
+		!strings.Contains(all.Skipped[1], "対局中") || !strings.Contains(all.Skipped[1], "決勝 甲野一郎二冠") {
 		t.Errorf("skipped = %q", all.Skipped)
 	}
 }

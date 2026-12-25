@@ -15,6 +15,9 @@
 | ふわりと将棋 | `fuwalete.go` | ブログ記事に**手で書かれた KI2**（移動元なし）を**そのまま写した KI2 が原本** |
 | 共通 | `fetch.go` | 文字コード判別、HTML から `.kif` を辿る |
 
+⚠️ **サイトから取ってきたもの（棋譜・記事・応答）を `testdata/` やテストに置かないこと**（再配布になる）。
+同じ形で架空の対局を作り、実サイトで見つけた癖だけを写す（どの癖かはテストのコメントに書く）。
+
 ⚠️ **取得元の判別（`IsShogiLiveURL` / `IsShogiDB2URL` / `IsFuwaleteURL` / `IsAsahiURL` / `IsYomiuriURL`）はここに置き、
 振り分けは `kicho.Fetcher.Fetch` だけが行う。** 使う側に「どのサイトならどちら」を書かせない。
 
@@ -182,7 +185,7 @@ ID からは `.kif` / `.html` の URL を組み立て直せる必要がある（
   `context.AfterFunc` で接続ごと閉じる**（サーバが黙っても必ず抜ける）
 - テストは httptest でページと WebSocket の両方を立てる（実サイトには繋がない）。
   BaseURL の `http` → `ws` / `https` → `wss` で WebSocket の URL を作るのはこのため。
-  `testdata/shogidb2_kif_reply.json` が実際の応答
+  `testdata/shogidb2_kif_reply.json` は応答と同じ形で作った架空の対局
 
 ### 壊れやすい点
 
