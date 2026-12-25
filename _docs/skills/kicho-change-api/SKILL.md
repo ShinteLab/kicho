@@ -1,6 +1,6 @@
 ---
 name: kicho-change-api
-description: kicho の公開 API（kicho.Library / Fetcher / Fetched / RefetchableURL / sentinel エラー / store の型）を変える、または kicho に依存モジュールを足すときの手順。ikkyoku が kicho をライブラリとして import しているので、kicho で go build が通っても ikkyoku が壊れることがある。「Library にメソッドを足す」「Fetched のフィールドを変える」「store の型を変える」「kicho の go.mod に replace を足す」「スキーマの版を上げる」「check-consumers.ps1 が落ちる」ときに使う。
+description: kicho の公開 API（kicho.Library / Fetcher / Fetched / RefetchableURL / sentinel エラー / store の型）を変える、または kicho に依存モジュールを足すときの手順。ikkyoku が kicho をライブラリとして import しているので、kicho で go build が通っても ikkyoku が壊れることがある。「Library にメソッドを足す」「Fetched のフィールドを変える」「store の型を変える」「kicho の go.mod に replace が残っている」「スキーマの版を上げる」「check-consumers.ps1 が落ちる」ときに使う。
 ---
 
 # kicho の公開 API を変える
@@ -36,7 +36,7 @@ rg -n "kicho\.|store\." ..\ikkyoku --glob "*.go"
 4. **使う側を確かめる**
 
    ```powershell
-   .\check-consumers.ps1          # replace の取りこぼし + ikkyoku の build / vet
+   .\check-consumers.ps1          # replace の消し忘れ + ikkyoku の build / vet
    .\check-consumers.ps1 -Test    # go test まで
    ```
 
@@ -47,19 +47,16 @@ rg -n "kicho\.|store\." ..\ikkyoku --glob "*.go"
 
 ## `check-consumers.ps1` が見ていること
 
-1. **replace の取りこぼし** —— Go は**メインモジュール以外の replace を読まない**。
-   kicho が相対 replace で引く依存は、ikkyoku 側の
-   **2 つの go.mod（ルートと `_cmd/ikkyoku`）両方**に同じ replace が要る。
-   **kicho に依存を足すたびに発生する**
+1. **kicho の go.mod に replace が残っていないか** —— Go は**メインモジュール以外の replace を読まない**。
+   手元で試すために足した replace を残したままタグを打つと、使う側にはその replace が効かない
 2. **使う側のビルド** —— 一時的な `go.work` を作り、**この作業ツリーの kicho** を
-   `replace` で使わせて `go build` / `go vet` を流す。ikkyoku の replace は
-   `../kicho`（メインのチェックアウト）を指すので、worktree の変更は届かないため
+   `replace` で使わせて `go build` / `go vet` を流す。ikkyoku は kicho をタグで引いているので、
+   手元の変更はタグを打って上げるまで届かないため
 
-- ⚠️ **go.work は replace より優先される**ので、2 が通っても 1 は検出できない（別に見ている）
 - ⚠️ **go.work を手で書かないこと。** Windows のパスは go.work の構文でそのままは書けない
   （`/` 区切りだと `use` として認識されず、`\` はクォートすると invalid quoted string）。
   `go work init` / `go work use` / `go work edit` に書かせる
-- ikkyoku が見つからなければ何もせず終わる（ikkyoku はローカルにしか無い）
+- ikkyoku が見つからなければ何もせず終わる（kicho の隣に clone するか、`-Consumer` で場所を渡す）
 
 ## スキーマの版を上げるとき
 

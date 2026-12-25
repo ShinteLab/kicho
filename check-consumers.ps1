@@ -10,19 +10,15 @@
 
     2 つを見る。
 
-    1. replace の取りこぼし
-       Go は**メインモジュール以外の replace を読まない。** kicho の go.mod が
-       相対パスの replace で引いている依存は、使う側の go.mod にも同じ replace が
-       無いとビルドできない。タグを打って proxy 経由に切り替えるまで、
-       kicho に依存を足すたびに ikkyoku 側（2 つの go.mod）へ書き足す必要がある。
+    1. kicho の go.mod に replace が残っていないか
+       Go は**メインモジュール以外の replace を読まない。** 手元で試すために足した
+       replace を残したままタグを打つと、kicho では通るのに、使う側には
+       その replace が効かないモジュールが配られる。
 
     2. 使う側がビルドできるか
        go.work を一時的に作って、**この作業ツリーの kicho** を使わせる。
-       ikkyoku の replace は `../kicho`（メインのチェックアウト）を指しているので、
-       worktree の変更はそのままでは届かないため。
-
-       ⚠️ **go.work は replace より優先される。** つまりビルドが通っても
-       replace の取りこぼしは検出できない。だから 1 を別に見ている。
+       ikkyoku は kicho をタグで引いているので、手元の変更はタグを打って
+       上げるまで届かないため。
 
 .PARAMETER Consumer
     使う側のリポジトリ。既定は kicho の隣の ikkyoku。
@@ -60,45 +56,25 @@ if ($Consumer -eq "") {
 
 if (-not (Test-Path $Consumer)) {
     Write-Host "使う側が見つかりません: $Consumer" -ForegroundColor Yellow
-    Write-Host "ikkyoku はまだ GitHub に無いのでローカルにしか存在しません。" -ForegroundColor Yellow
+    Write-Host "kicho の隣に ikkyoku を clone するか、-Consumer で場所を渡してください。" -ForegroundColor Yellow
     exit 0
 }
 $consumer = (Resolve-Path $Consumer).Path
 
-# kicho が相対パスの replace で引いているモジュール（= 使う側にも要るもの）。
-function Get-RelativeReplaces([string]$goMod) {
-    $out = @{}
-    foreach ($line in Get-Content -LiteralPath $goMod -Encoding utf8) {
-        if ($line -match '^\s*replace\s+(\S+)\s+=>\s+(\S+)') {
-            $out[$Matches[1]] = $Matches[2]
-        }
-    }
-    return $out
-}
-
 $failed = @()
 
-# --- 1. replace の取りこぼし ------------------------------------------------
+# --- 1. replace が残っていないか --------------------------------------------
 Write-Host "replace の確認" -ForegroundColor Cyan
 
-$needed = Get-RelativeReplaces (Join-Path $kicho "go.mod")
-$consumerMods = @(
-    (Join-Path $consumer "go.mod"),
-    (Join-Path $consumer "_cmd\ikkyoku\go.mod")
-) | Where-Object { Test-Path $_ }
-
-foreach ($mod in $consumerMods) {
-    $have = Get-RelativeReplaces $mod
-    foreach ($path in $needed.Keys) {
-        if (-not $have.ContainsKey($path)) {
-            $rel = $mod.Substring($consumer.Length).TrimStart('\')
-            Write-Host "  NG $rel : replace $path が無い" -ForegroundColor Red
-            $failed += "replace $path in $rel"
-        }
-    }
+$json = & go mod edit -json (Join-Path $kicho "go.mod")
+if ($LASTEXITCODE -ne 0) { throw "go.mod を読めませんでした" }
+foreach ($r in ($json | Out-String | ConvertFrom-Json).Replace) {
+    if ($null -eq $r) { continue }
+    Write-Host "  NG kicho の go.mod に replace $($r.Old.Path) => $($r.New.Path) が残っている" -ForegroundColor Red
+    $failed += "replace $($r.Old.Path) in kicho"
 }
 if ($failed.Count -eq 0) {
-    Write-Host "  OK ($($needed.Count) 件)" -ForegroundColor Green
+    Write-Host "  OK replace は残っていない" -ForegroundColor Green
 }
 
 # --- 2. 使う側がビルドできるか ----------------------------------------------
@@ -110,12 +86,11 @@ $goWork = Join-Path $work "go.work"
 
 try {
     # ワークスペースに並べるのは**使う側のモジュールだけ**。
-    # kicho は use ではなく replace で差し替える —— use に入れると kicho 自身の
-    # 相対 replace が worktree 基準で解決されて、使う側の同じ依存と
-    # 「同じモジュールが2回出てくる」衝突になるため。
+    # kicho は use ではなく replace で差し替える（確かめたいのは使う側のビルドで、
+    # kicho 自身は `go build ./...` で見ている）。
     #
-    # `_cmd/kicho`（kicho-app）も入れない。Wails のバージョンが ikkyoku 側と
-    # 揃っておらず、同じワークスペースに入れると片方に寄ってしまう。
+    # `_cmd/kicho`（kicho-app）も入れない。同じワークスペースに入れると
+    # Wails などの版が片方に寄り、使う側だけで組んだときと変わりうる。
     $useDirs = @($consumer)
     $cmdDir = Join-Path $consumer "_cmd\ikkyoku"
     if (Test-Path (Join-Path $cmdDir "go.mod")) { $useDirs += $cmdDir }
