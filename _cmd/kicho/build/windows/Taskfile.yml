@@ -51,13 +51,20 @@ tasks:
       - task: generate:syso
         vars:
           ARCH: '{{.ARCH}}'
-      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
+      - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -ldflags="{{.LDFLAGS}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
       - cmd: powershell Remove-item *.syso
         platforms: [windows]
       - cmd: rm -f *.syso
         platforms: [linux, darwin]
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+      # ビルドのときに exe に埋め込む版・印・コミット（_cmd/build.go ldflags）。
+      # wails3 dev は「次の版+DEV」、LOCAL=true（build.go install）は「次の版+Local」とコミット、ほか（deploy など）はコミットだけ。
+      # GOOS・GOARCH を空にして、build.go はこのマシン向けに動かす（クロスビルドの値を引き継がない）
+      BUILD_INFO:
+        sh: 'cd "$(git rev-parse --show-toplevel)" && GOOS= GOARCH= go run ./_cmd/build.go ldflags {{if eq .DEV "true"}}-next -label DEV{{else if eq (.LOCAL | default "") "true"}}-next -label Local -commit{{else}}-commit{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false{{end}}'
+      # -ldflags は BUILD_FLAGS（bindings の生成にも渡る）に入れず、go build にだけ渡す。2 回渡すと後ろだけが効くので 1 か所にまとめる
+      LDFLAGS: '{{if ne .DEV "true"}}-w -s -H windowsgui {{end}}{{.BUILD_INFO}}'
     env:
       GOOS: windows
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'

@@ -23,8 +23,26 @@ go build -o bin/kicho.exe .            # または wails3 build / wails3 dev
 - bindings はインターフェース生成（`-i`）。フロントは `import type` で受ける。
   クラス生成に切り替えるなら Taskfile 側のフラグも合わせること
   （揃っていないと、`wails3 dev` / `wails3 build` が手で作ったのと違う形の bindings を作る）
+- ⚠️ **`build/Taskfile.yml` の `generate:bindings` に `sources:` を戻さないこと。** このディレクトリの中しか
+  見ないので、`replace` で読むルートのパッケージだけを変えると古い bindings のまま飛ばされる
 - `frontend/dist` が無いと `//go:embed all:frontend/dist` が失敗して Go のビルドが通らない。
   先にフロントをビルドする
+
+### 版と exe に埋め込む印
+
+版上げ・常用の場所へのコピー・タグ打ちは `_cmd/build.go`（ルートの `AGENTS.md`）。
+
+ログに出す版は `displayVersion()`（`appversion.go`）。ビルドのたびに `build/<OS>/Taskfile.yml` の
+`BUILD_INFO` が `build.go ldflags` を呼んで埋め込む。
+
+| ビルド | 表示（`version` が 0.9.1 で、タグ `v0.9.1` があるとき） |
+|---|---|
+| `wails3 dev` | `0.9.2+DEV` |
+| `build.go install` | `0.9.2+Local` |
+| `build.go deploy`・`dist`・素の `wails3 build` | `0.9.1`（`version` のまま） |
+
+会社名・説明などは `build/config.yml` を直して `build.go sync`。各 OS のファイル（`info.json`・`Info.plist` など）を
+直接直しても、次の版上げで上書きされる。
 
 ### Taskfile からモバイルを外してある
 

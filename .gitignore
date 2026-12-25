@@ -2,3 +2,7 @@
 !.gitignore
 !.github
 *.exe
+# 配布物の zip（_cmd/build.go dist）
+/dist/
+# コピー先など人ごとの値（_cmd/build.go が読む）
+/_cmd/local.env
