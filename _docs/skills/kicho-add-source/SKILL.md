@@ -36,7 +36,7 @@ description: kicho にライブ取得元（棋譜中継サイト）を足す手�
 | `_cmd/kicho/serverservice.go` | `SourceURLs` の分岐 |
 | `_cmd/kicho/frontend/src/App.tsx` | `SOURCE_LABELS`（取得タブの入力の案内も） |
 | **ikkyoku** | **`SOURCE_LABELS` も足す**（あちらにも同じ表がある） |
-| ドキュメント | `scrape/AGENTS.md` に制約と壊れやすい点、`_docs/sources/<name>.md` に調査記録、ルート `AGENTS.md` の入り口の表、`httpapi/AGENTS.md` のエンドポイント表 |
+| ドキュメント | `scrape/AGENTS.md` に制約と壊れやすい点、`_docs/sources/<name>.md` に調査記録、ルート `AGENTS.md` の入り口の表、`httpapi/AGENTS.md` のエンドポイント表、`README.md` の「対応しているサイト」 |
 
 `RefetchableURL` と `Library.Watch` は「paste 以外は取り直せる」判定なので、
 取得元を足しても変えなくてよい（取り直せない取得元を足すなら両方を揃えて変える）。
